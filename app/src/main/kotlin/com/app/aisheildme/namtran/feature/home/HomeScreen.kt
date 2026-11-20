@@ -249,11 +249,16 @@ private fun FolderCard(
 
 @Composable
 private fun Industries(onIndustry: (Industry) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        IndustryCard(Industry.Retail, Icons.Default.ShoppingBasket, Modifier.weight(1f), onIndustry)
-        IndustryCard(Industry.Banking, Icons.Default.AccountBalance, Modifier.weight(1f), onIndustry)
-        IndustryCard(Industry.Healthcare, Icons.Default.Favorite, Modifier.weight(1f), onIndustry)
-        IndustryCard(Industry.Insurance, Icons.Default.Shield, Modifier.weight(1f), onIndustry)
+    // 2x2 grid: four cards in one row wrap "Healthcare" at larger font/display sizes.
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            IndustryCard(Industry.Retail, Icons.Default.ShoppingBasket, Modifier.weight(1f), onIndustry)
+            IndustryCard(Industry.Banking, Icons.Default.AccountBalance, Modifier.weight(1f), onIndustry)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            IndustryCard(Industry.Healthcare, Icons.Default.Favorite, Modifier.weight(1f), onIndustry)
+            IndustryCard(Industry.Insurance, Icons.Default.Shield, Modifier.weight(1f), onIndustry)
+        }
     }
 }
 
