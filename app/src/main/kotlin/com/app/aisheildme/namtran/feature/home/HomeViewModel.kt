@@ -34,6 +34,7 @@ enum class Industry(val label: String) {
     Retail("Retail"),
     Banking("Banking"),
     Healthcare("Healthcare"),
+    Insurance("Insurance"),
 }
 
 @HiltViewModel

@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Room
 import com.app.aisheildme.namtran.data.local.db.AppDatabase
 import com.app.aisheildme.namtran.data.local.db.CheckInHistoryDao
+import com.app.aisheildme.namtran.data.local.db.vault.CoreDao
+import com.app.aisheildme.namtran.data.local.db.vault.InsuranceDao
 import com.app.aisheildme.namtran.data.remote.api.DocumentApi
 import com.app.aisheildme.namtran.data.remote.api.MiscApi
 import com.app.aisheildme.namtran.data.remote.api.NotificationApi
@@ -55,10 +57,18 @@ object DataModule {
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): AppDatabase =
+        // No fallbackToDestructiveMigration(): a missing migration must fail loudly, never wipe the vault.
         Room.databaseBuilder(context, AppDatabase::class.java, AppDatabase.NAME)
+            .addCallback(AppDatabase.CreateCallback)
             .build()
 
     @Provides
     @Singleton
     fun provideCheckInHistoryDao(db: AppDatabase): CheckInHistoryDao = db.checkInHistoryDao()
+
+    @Provides
+    fun provideCoreDao(db: AppDatabase): CoreDao = db.coreDao()
+
+    @Provides
+    fun provideInsuranceDao(db: AppDatabase): InsuranceDao = db.insuranceDao()
 }

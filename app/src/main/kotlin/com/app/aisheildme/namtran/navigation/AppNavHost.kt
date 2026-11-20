@@ -33,6 +33,9 @@ import com.app.aisheildme.namtran.feature.folders.FoldersScreen
 import com.app.aisheildme.namtran.feature.healthcare.AppointmentDetailScreen
 import com.app.aisheildme.namtran.feature.healthcare.HealthcareScreen
 import com.app.aisheildme.namtran.feature.home.Industry
+import com.app.aisheildme.namtran.feature.insurance.AddInsurancePolicyScreen
+import com.app.aisheildme.namtran.feature.insurance.InsurancePolicyDetailScreen
+import com.app.aisheildme.namtran.feature.insurance.InsuranceScreen
 import com.app.aisheildme.namtran.feature.notification.NotificationScreen
 import com.app.aisheildme.namtran.feature.profile.AvailabilityScreen
 import com.app.aisheildme.namtran.feature.profile.EditProfileScreen
@@ -163,6 +166,7 @@ fun AppNavHost(
                             Industry.Retail -> RetailRoute
                             Industry.Banking -> BankingRoute
                             Industry.Healthcare -> HealthcareRoute
+                            Industry.Insurance -> InsuranceRoute
                         },
                     )
                 },
@@ -289,6 +293,31 @@ fun AppNavHost(
                 statement = handoff.get(DetailHandoff.BANK_STATEMENT),
                 fileOpener = fileOpener,
                 onBack = navController::popBackStack,
+            )
+        }
+
+        composable<InsuranceRoute> {
+            InsuranceScreen(
+                onBack = navController::popBackStack,
+                onAddPolicy = { navController.navigate(AddInsurancePolicyRoute) },
+                onOpenPolicy = { id -> navController.navigate(InsurancePolicyDetailRoute(id)) },
+            )
+        }
+
+        composable<AddInsurancePolicyRoute> {
+            AddInsurancePolicyScreen(
+                onBack = navController::popBackStack,
+                onSaved = { id ->
+                    navController.popBackStack()
+                    navController.navigate(InsurancePolicyDetailRoute(id))
+                },
+            )
+        }
+
+        composable<InsurancePolicyDetailRoute> {
+            InsurancePolicyDetailScreen(
+                onBack = navController::popBackStack,
+                onDeleted = { navController.popBackStack() },
             )
         }
 

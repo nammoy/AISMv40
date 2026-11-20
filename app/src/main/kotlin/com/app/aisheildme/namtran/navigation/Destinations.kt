@@ -86,6 +86,15 @@ data object BankingRoute : Destination
 data object BankStatementDetailRoute : Destination
 
 @Serializable
+data object InsuranceRoute : Destination
+
+@Serializable
+data object AddInsurancePolicyRoute : Destination
+
+@Serializable
+data class InsurancePolicyDetailRoute(val policyId: Long) : Destination
+
+@Serializable
 data object CheckInHistoryRoute : Destination
 
 @Serializable

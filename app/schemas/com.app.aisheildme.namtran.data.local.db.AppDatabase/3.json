@@ -1,0 +1,1896 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 3,
+    "identityHash": "d35fa1f362bcab12d7e5252eeb25213e",
+    "entities": [
+      {
+        "tableName": "checkin_ai_summaries",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `created_at` INTEGER NOT NULL, `summary_text` TEXT NOT NULL, `patient_name` TEXT, `clinic_name` TEXT, `appointment_type` TEXT, `reason_for_visit` TEXT, `device_label` TEXT, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "created_at",
+            "columnName": "created_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "summary_text",
+            "columnName": "summary_text",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "patient_name",
+            "columnName": "patient_name",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "clinic_name",
+            "columnName": "clinic_name",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "appointment_type",
+            "columnName": "appointment_type",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "reason_for_visit",
+            "columnName": "reason_for_visit",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "device_label",
+            "columnName": "device_label",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "individual_user",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`user_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `external_user_uuid` TEXT, `first_name` TEXT NOT NULL, `middle_name` TEXT, `last_name` TEXT NOT NULL, `date_of_birth` TEXT, `gender_code` TEXT, `created_at` TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, `updated_at` TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)",
+        "fields": [
+          {
+            "fieldPath": "user_id",
+            "columnName": "user_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "external_user_uuid",
+            "columnName": "external_user_uuid",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "first_name",
+            "columnName": "first_name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "middle_name",
+            "columnName": "middle_name",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "last_name",
+            "columnName": "last_name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "date_of_birth",
+            "columnName": "date_of_birth",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "gender_code",
+            "columnName": "gender_code",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "created_at",
+            "columnName": "created_at",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "CURRENT_TIMESTAMP"
+          },
+          {
+            "fieldPath": "updated_at",
+            "columnName": "updated_at",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "CURRENT_TIMESTAMP"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "user_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_individual_user_external_user_uuid",
+            "unique": true,
+            "columnNames": [
+              "external_user_uuid"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_individual_user_external_user_uuid` ON `${TABLE_NAME}` (`external_user_uuid`)"
+          },
+          {
+            "name": "idx_user_name",
+            "unique": false,
+            "columnNames": [
+              "last_name",
+              "first_name"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_user_name` ON `${TABLE_NAME}` (`last_name`, `first_name`)"
+          }
+        ]
+      },
+      {
+        "tableName": "user_contact_method",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`contact_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `user_id` INTEGER NOT NULL, `contact_type` TEXT NOT NULL, `contact_value` TEXT NOT NULL, `is_primary` INTEGER NOT NULL DEFAULT 0, `verified_at` TEXT, FOREIGN KEY(`user_id`) REFERENCES `individual_user`(`user_id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "contact_id",
+            "columnName": "contact_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "user_id",
+            "columnName": "user_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "contact_type",
+            "columnName": "contact_type",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "contact_value",
+            "columnName": "contact_value",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "is_primary",
+            "columnName": "is_primary",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "verified_at",
+            "columnName": "verified_at",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "contact_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_user_contact_method_user_id_contact_type_contact_value",
+            "unique": true,
+            "columnNames": [
+              "user_id",
+              "contact_type",
+              "contact_value"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_user_contact_method_user_id_contact_type_contact_value` ON `${TABLE_NAME}` (`user_id`, `contact_type`, `contact_value`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "individual_user",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "user_id"
+            ],
+            "referencedColumns": [
+              "user_id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "user_address",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`address_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `user_id` INTEGER NOT NULL, `address_type` TEXT NOT NULL, `line1` TEXT NOT NULL, `line2` TEXT, `city` TEXT NOT NULL, `state_region` TEXT, `postal_code` TEXT, `country_code` TEXT NOT NULL DEFAULT 'US', `is_primary` INTEGER NOT NULL DEFAULT 0, FOREIGN KEY(`user_id`) REFERENCES `individual_user`(`user_id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "address_id",
+            "columnName": "address_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "user_id",
+            "columnName": "user_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "address_type",
+            "columnName": "address_type",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "line1",
+            "columnName": "line1",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "line2",
+            "columnName": "line2",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "city",
+            "columnName": "city",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "state_region",
+            "columnName": "state_region",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "postal_code",
+            "columnName": "postal_code",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "country_code",
+            "columnName": "country_code",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "'US'"
+          },
+          {
+            "fieldPath": "is_primary",
+            "columnName": "is_primary",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "address_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_user_address_user_id",
+            "unique": false,
+            "columnNames": [
+              "user_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_user_address_user_id` ON `${TABLE_NAME}` (`user_id`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "individual_user",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "user_id"
+            ],
+            "referencedColumns": [
+              "user_id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "organization",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`organization_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `organization_name` TEXT NOT NULL, `organization_type` TEXT NOT NULL, `tax_id` TEXT, `website` TEXT)",
+        "fields": [
+          {
+            "fieldPath": "organization_id",
+            "columnName": "organization_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "organization_name",
+            "columnName": "organization_name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "organization_type",
+            "columnName": "organization_type",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "tax_id",
+            "columnName": "tax_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "website",
+            "columnName": "website",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "organization_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_organization_organization_name_organization_type",
+            "unique": true,
+            "columnNames": [
+              "organization_name",
+              "organization_type"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_organization_organization_name_organization_type` ON `${TABLE_NAME}` (`organization_name`, `organization_type`)"
+          }
+        ]
+      },
+      {
+        "tableName": "vendor_connection",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`connection_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `user_id` INTEGER NOT NULL, `organization_id` INTEGER NOT NULL, `connection_type` TEXT NOT NULL, `external_account_id` TEXT, `consent_status` TEXT NOT NULL DEFAULT 'PENDING', `consent_granted_at` TEXT, `consent_revoked_at` TEXT, FOREIGN KEY(`user_id`) REFERENCES `individual_user`(`user_id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`organization_id`) REFERENCES `organization`(`organization_id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "fields": [
+          {
+            "fieldPath": "connection_id",
+            "columnName": "connection_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "user_id",
+            "columnName": "user_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "organization_id",
+            "columnName": "organization_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "connection_type",
+            "columnName": "connection_type",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "external_account_id",
+            "columnName": "external_account_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "consent_status",
+            "columnName": "consent_status",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "'PENDING'"
+          },
+          {
+            "fieldPath": "consent_granted_at",
+            "columnName": "consent_granted_at",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "consent_revoked_at",
+            "columnName": "consent_revoked_at",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "connection_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_vendor_connection_user_id_organization_id_connection_type_external_account_id",
+            "unique": true,
+            "columnNames": [
+              "user_id",
+              "organization_id",
+              "connection_type",
+              "external_account_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_vendor_connection_user_id_organization_id_connection_type_external_account_id` ON `${TABLE_NAME}` (`user_id`, `organization_id`, `connection_type`, `external_account_id`)"
+          },
+          {
+            "name": "index_vendor_connection_organization_id",
+            "unique": false,
+            "columnNames": [
+              "organization_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_vendor_connection_organization_id` ON `${TABLE_NAME}` (`organization_id`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "individual_user",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "user_id"
+            ],
+            "referencedColumns": [
+              "user_id"
+            ]
+          },
+          {
+            "table": "organization",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "organization_id"
+            ],
+            "referencedColumns": [
+              "organization_id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "consent_rule",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`consent_rule_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `user_id` INTEGER NOT NULL, `domain_name` TEXT NOT NULL, `data_category` TEXT NOT NULL, `allow_share` INTEGER NOT NULL DEFAULT 0, `minimum_required_only` INTEGER NOT NULL DEFAULT 1, `rule_notes` TEXT, `effective_from` TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, `effective_to` TEXT, FOREIGN KEY(`user_id`) REFERENCES `individual_user`(`user_id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "consent_rule_id",
+            "columnName": "consent_rule_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "user_id",
+            "columnName": "user_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "domain_name",
+            "columnName": "domain_name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "data_category",
+            "columnName": "data_category",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "allow_share",
+            "columnName": "allow_share",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "minimum_required_only",
+            "columnName": "minimum_required_only",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "1"
+          },
+          {
+            "fieldPath": "rule_notes",
+            "columnName": "rule_notes",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "effective_from",
+            "columnName": "effective_from",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "CURRENT_TIMESTAMP"
+          },
+          {
+            "fieldPath": "effective_to",
+            "columnName": "effective_to",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "consent_rule_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_consent_rule_user_id_domain_name_data_category_effective_from",
+            "unique": true,
+            "columnNames": [
+              "user_id",
+              "domain_name",
+              "data_category",
+              "effective_from"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_consent_rule_user_id_domain_name_data_category_effective_from` ON `${TABLE_NAME}` (`user_id`, `domain_name`, `data_category`, `effective_from`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "individual_user",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "user_id"
+            ],
+            "referencedColumns": [
+              "user_id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "user_domain_record_link",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`user_domain_record_link_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `user_id` INTEGER NOT NULL, `domain_name` TEXT NOT NULL, `table_name` TEXT NOT NULL, `record_id` INTEGER NOT NULL, `linked_at` TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY(`user_id`) REFERENCES `individual_user`(`user_id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "user_domain_record_link_id",
+            "columnName": "user_domain_record_link_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "user_id",
+            "columnName": "user_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "domain_name",
+            "columnName": "domain_name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "table_name",
+            "columnName": "table_name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "record_id",
+            "columnName": "record_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "linked_at",
+            "columnName": "linked_at",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "CURRENT_TIMESTAMP"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "user_domain_record_link_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_user_domain_record_link_user_id_domain_name_table_name_record_id",
+            "unique": true,
+            "columnNames": [
+              "user_id",
+              "domain_name",
+              "table_name",
+              "record_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_user_domain_record_link_user_id_domain_name_table_name_record_id` ON `${TABLE_NAME}` (`user_id`, `domain_name`, `table_name`, `record_id`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "individual_user",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "user_id"
+            ],
+            "referencedColumns": [
+              "user_id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "ai_request_log",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`ai_request_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `user_id` INTEGER NOT NULL, `organization_id` INTEGER, `request_domain` TEXT NOT NULL, `requested_data` TEXT NOT NULL, `ai_decision` TEXT NOT NULL, `decision_reason` TEXT, `created_at` TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY(`user_id`) REFERENCES `individual_user`(`user_id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`organization_id`) REFERENCES `organization`(`organization_id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "fields": [
+          {
+            "fieldPath": "ai_request_id",
+            "columnName": "ai_request_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "user_id",
+            "columnName": "user_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "organization_id",
+            "columnName": "organization_id",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "request_domain",
+            "columnName": "request_domain",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "requested_data",
+            "columnName": "requested_data",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ai_decision",
+            "columnName": "ai_decision",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "decision_reason",
+            "columnName": "decision_reason",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "created_at",
+            "columnName": "created_at",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "CURRENT_TIMESTAMP"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "ai_request_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_ai_request_user_date",
+            "unique": false,
+            "columnNames": [
+              "user_id",
+              "created_at"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_ai_request_user_date` ON `${TABLE_NAME}` (`user_id`, `created_at`)"
+          },
+          {
+            "name": "index_ai_request_log_organization_id",
+            "unique": false,
+            "columnNames": [
+              "organization_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_ai_request_log_organization_id` ON `${TABLE_NAME}` (`organization_id`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "individual_user",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "user_id"
+            ],
+            "referencedColumns": [
+              "user_id"
+            ]
+          },
+          {
+            "table": "organization",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "organization_id"
+            ],
+            "referencedColumns": [
+              "organization_id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "reservation",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`reservation_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `user_id` INTEGER NOT NULL, `organization_id` INTEGER, `reservation_type` TEXT NOT NULL, `confirmation_number` TEXT, `start_time` TEXT NOT NULL, `end_time` TEXT, `reservation_status` TEXT NOT NULL DEFAULT 'BOOKED', `notes` TEXT, FOREIGN KEY(`user_id`) REFERENCES `individual_user`(`user_id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`organization_id`) REFERENCES `organization`(`organization_id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "fields": [
+          {
+            "fieldPath": "reservation_id",
+            "columnName": "reservation_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "user_id",
+            "columnName": "user_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "organization_id",
+            "columnName": "organization_id",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "reservation_type",
+            "columnName": "reservation_type",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "confirmation_number",
+            "columnName": "confirmation_number",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "start_time",
+            "columnName": "start_time",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "end_time",
+            "columnName": "end_time",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "reservation_status",
+            "columnName": "reservation_status",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "'BOOKED'"
+          },
+          {
+            "fieldPath": "notes",
+            "columnName": "notes",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "reservation_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_reservation_organization_id_confirmation_number",
+            "unique": true,
+            "columnNames": [
+              "organization_id",
+              "confirmation_number"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_reservation_organization_id_confirmation_number` ON `${TABLE_NAME}` (`organization_id`, `confirmation_number`)"
+          },
+          {
+            "name": "idx_reservation_user_time",
+            "unique": false,
+            "columnNames": [
+              "user_id",
+              "start_time"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_reservation_user_time` ON `${TABLE_NAME}` (`user_id`, `start_time`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "individual_user",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "user_id"
+            ],
+            "referencedColumns": [
+              "user_id"
+            ]
+          },
+          {
+            "table": "organization",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "organization_id"
+            ],
+            "referencedColumns": [
+              "organization_id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "reservation_participant",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`reservation_participant_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `reservation_id` INTEGER NOT NULL, `user_id` INTEGER, `participant_name` TEXT, `participant_role` TEXT NOT NULL DEFAULT 'GUEST', FOREIGN KEY(`reservation_id`) REFERENCES `reservation`(`reservation_id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`user_id`) REFERENCES `individual_user`(`user_id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "fields": [
+          {
+            "fieldPath": "reservation_participant_id",
+            "columnName": "reservation_participant_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "reservation_id",
+            "columnName": "reservation_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "user_id",
+            "columnName": "user_id",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "participant_name",
+            "columnName": "participant_name",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "participant_role",
+            "columnName": "participant_role",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "'GUEST'"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "reservation_participant_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_reservation_participant_reservation_id",
+            "unique": false,
+            "columnNames": [
+              "reservation_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_reservation_participant_reservation_id` ON `${TABLE_NAME}` (`reservation_id`)"
+          },
+          {
+            "name": "index_reservation_participant_user_id",
+            "unique": false,
+            "columnNames": [
+              "user_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_reservation_participant_user_id` ON `${TABLE_NAME}` (`user_id`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "reservation",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "reservation_id"
+            ],
+            "referencedColumns": [
+              "reservation_id"
+            ]
+          },
+          {
+            "table": "individual_user",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "user_id"
+            ],
+            "referencedColumns": [
+              "user_id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "doctor",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`doctor_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `organization_id` INTEGER, `first_name` TEXT NOT NULL, `last_name` TEXT NOT NULL, `specialty` TEXT, `npi_number` TEXT, `phone` TEXT, `email` TEXT, FOREIGN KEY(`organization_id`) REFERENCES `organization`(`organization_id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "fields": [
+          {
+            "fieldPath": "doctor_id",
+            "columnName": "doctor_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "organization_id",
+            "columnName": "organization_id",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "first_name",
+            "columnName": "first_name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "last_name",
+            "columnName": "last_name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "specialty",
+            "columnName": "specialty",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "npi_number",
+            "columnName": "npi_number",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "phone",
+            "columnName": "phone",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "email",
+            "columnName": "email",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "doctor_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_doctor_npi_number",
+            "unique": true,
+            "columnNames": [
+              "npi_number"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_doctor_npi_number` ON `${TABLE_NAME}` (`npi_number`)"
+          },
+          {
+            "name": "index_doctor_organization_id",
+            "unique": false,
+            "columnNames": [
+              "organization_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_doctor_organization_id` ON `${TABLE_NAME}` (`organization_id`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "organization",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "organization_id"
+            ],
+            "referencedColumns": [
+              "organization_id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "user_doctor_relationship",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`user_doctor_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `user_id` INTEGER NOT NULL, `doctor_id` INTEGER NOT NULL, `relationship_type` TEXT NOT NULL, `active_from` TEXT, `active_to` TEXT, `is_primary` INTEGER NOT NULL DEFAULT 0, FOREIGN KEY(`user_id`) REFERENCES `individual_user`(`user_id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`doctor_id`) REFERENCES `doctor`(`doctor_id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "fields": [
+          {
+            "fieldPath": "user_doctor_id",
+            "columnName": "user_doctor_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "user_id",
+            "columnName": "user_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "doctor_id",
+            "columnName": "doctor_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "relationship_type",
+            "columnName": "relationship_type",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "active_from",
+            "columnName": "active_from",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "active_to",
+            "columnName": "active_to",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "is_primary",
+            "columnName": "is_primary",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "user_doctor_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_user_doctor_relationship_user_id_doctor_id_relationship_type",
+            "unique": true,
+            "columnNames": [
+              "user_id",
+              "doctor_id",
+              "relationship_type"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_user_doctor_relationship_user_id_doctor_id_relationship_type` ON `${TABLE_NAME}` (`user_id`, `doctor_id`, `relationship_type`)"
+          },
+          {
+            "name": "index_user_doctor_relationship_doctor_id",
+            "unique": false,
+            "columnNames": [
+              "doctor_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_user_doctor_relationship_doctor_id` ON `${TABLE_NAME}` (`doctor_id`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "individual_user",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "user_id"
+            ],
+            "referencedColumns": [
+              "user_id"
+            ]
+          },
+          {
+            "table": "doctor",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "doctor_id"
+            ],
+            "referencedColumns": [
+              "doctor_id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "doctor_visit",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`visit_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `user_id` INTEGER NOT NULL, `doctor_id` INTEGER NOT NULL, `reservation_id` INTEGER, `visit_date` TEXT NOT NULL, `reason_for_visit` TEXT, `diagnosis_summary` TEXT, `treatment_summary` TEXT, `follow_up_required` INTEGER NOT NULL DEFAULT 0, FOREIGN KEY(`user_id`) REFERENCES `individual_user`(`user_id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`doctor_id`) REFERENCES `doctor`(`doctor_id`) ON UPDATE NO ACTION ON DELETE NO ACTION , FOREIGN KEY(`reservation_id`) REFERENCES `reservation`(`reservation_id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "fields": [
+          {
+            "fieldPath": "visit_id",
+            "columnName": "visit_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "user_id",
+            "columnName": "user_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "doctor_id",
+            "columnName": "doctor_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "reservation_id",
+            "columnName": "reservation_id",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "visit_date",
+            "columnName": "visit_date",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "reason_for_visit",
+            "columnName": "reason_for_visit",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "diagnosis_summary",
+            "columnName": "diagnosis_summary",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "treatment_summary",
+            "columnName": "treatment_summary",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "follow_up_required",
+            "columnName": "follow_up_required",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "visit_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_doctor_visit_user_date",
+            "unique": false,
+            "columnNames": [
+              "user_id",
+              "visit_date"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_doctor_visit_user_date` ON `${TABLE_NAME}` (`user_id`, `visit_date`)"
+          },
+          {
+            "name": "index_doctor_visit_doctor_id",
+            "unique": false,
+            "columnNames": [
+              "doctor_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_doctor_visit_doctor_id` ON `${TABLE_NAME}` (`doctor_id`)"
+          },
+          {
+            "name": "index_doctor_visit_reservation_id",
+            "unique": false,
+            "columnNames": [
+              "reservation_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_doctor_visit_reservation_id` ON `${TABLE_NAME}` (`reservation_id`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "individual_user",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "user_id"
+            ],
+            "referencedColumns": [
+              "user_id"
+            ]
+          },
+          {
+            "table": "doctor",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "doctor_id"
+            ],
+            "referencedColumns": [
+              "doctor_id"
+            ]
+          },
+          {
+            "table": "reservation",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "reservation_id"
+            ],
+            "referencedColumns": [
+              "reservation_id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "health_condition",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`condition_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `user_id` INTEGER NOT NULL, `condition_name` TEXT NOT NULL, `diagnosis_date` TEXT, `status` TEXT NOT NULL DEFAULT 'ACTIVE', `notes` TEXT, FOREIGN KEY(`user_id`) REFERENCES `individual_user`(`user_id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "condition_id",
+            "columnName": "condition_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "user_id",
+            "columnName": "user_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "condition_name",
+            "columnName": "condition_name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "diagnosis_date",
+            "columnName": "diagnosis_date",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "status",
+            "columnName": "status",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "'ACTIVE'"
+          },
+          {
+            "fieldPath": "notes",
+            "columnName": "notes",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "condition_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_health_condition_user_id_condition_name_diagnosis_date",
+            "unique": true,
+            "columnNames": [
+              "user_id",
+              "condition_name",
+              "diagnosis_date"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_health_condition_user_id_condition_name_diagnosis_date` ON `${TABLE_NAME}` (`user_id`, `condition_name`, `diagnosis_date`)"
+          },
+          {
+            "name": "idx_health_condition_user",
+            "unique": false,
+            "columnNames": [
+              "user_id",
+              "condition_name"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_health_condition_user` ON `${TABLE_NAME}` (`user_id`, `condition_name`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "individual_user",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "user_id"
+            ],
+            "referencedColumns": [
+              "user_id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "medication",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`medication_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `medication_name` TEXT NOT NULL, `generic_name` TEXT, `drug_code` TEXT)",
+        "fields": [
+          {
+            "fieldPath": "medication_id",
+            "columnName": "medication_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "medication_name",
+            "columnName": "medication_name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "generic_name",
+            "columnName": "generic_name",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "drug_code",
+            "columnName": "drug_code",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "medication_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_medication_medication_name_generic_name",
+            "unique": true,
+            "columnNames": [
+              "medication_name",
+              "generic_name"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_medication_medication_name_generic_name` ON `${TABLE_NAME}` (`medication_name`, `generic_name`)"
+          }
+        ]
+      },
+      {
+        "tableName": "user_medication",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`user_medication_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `user_id` INTEGER NOT NULL, `medication_id` INTEGER NOT NULL, `dose` TEXT, `frequency` TEXT, `start_date` TEXT, `end_date` TEXT, `prescribing_doctor_id` INTEGER, `status` TEXT NOT NULL DEFAULT 'ACTIVE', FOREIGN KEY(`user_id`) REFERENCES `individual_user`(`user_id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`medication_id`) REFERENCES `medication`(`medication_id`) ON UPDATE NO ACTION ON DELETE NO ACTION , FOREIGN KEY(`prescribing_doctor_id`) REFERENCES `doctor`(`doctor_id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "fields": [
+          {
+            "fieldPath": "user_medication_id",
+            "columnName": "user_medication_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "user_id",
+            "columnName": "user_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "medication_id",
+            "columnName": "medication_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dose",
+            "columnName": "dose",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "frequency",
+            "columnName": "frequency",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "start_date",
+            "columnName": "start_date",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "end_date",
+            "columnName": "end_date",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "prescribing_doctor_id",
+            "columnName": "prescribing_doctor_id",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "status",
+            "columnName": "status",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "'ACTIVE'"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "user_medication_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_user_medication_user_id",
+            "unique": false,
+            "columnNames": [
+              "user_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_user_medication_user_id` ON `${TABLE_NAME}` (`user_id`)"
+          },
+          {
+            "name": "index_user_medication_medication_id",
+            "unique": false,
+            "columnNames": [
+              "medication_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_user_medication_medication_id` ON `${TABLE_NAME}` (`medication_id`)"
+          },
+          {
+            "name": "index_user_medication_prescribing_doctor_id",
+            "unique": false,
+            "columnNames": [
+              "prescribing_doctor_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_user_medication_prescribing_doctor_id` ON `${TABLE_NAME}` (`prescribing_doctor_id`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "individual_user",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "user_id"
+            ],
+            "referencedColumns": [
+              "user_id"
+            ]
+          },
+          {
+            "table": "medication",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "medication_id"
+            ],
+            "referencedColumns": [
+              "medication_id"
+            ]
+          },
+          {
+            "table": "doctor",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "prescribing_doctor_id"
+            ],
+            "referencedColumns": [
+              "doctor_id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "allergy",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`allergy_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `user_id` INTEGER NOT NULL, `allergen` TEXT NOT NULL, `reaction` TEXT, `severity` TEXT, `recorded_date` TEXT, FOREIGN KEY(`user_id`) REFERENCES `individual_user`(`user_id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "allergy_id",
+            "columnName": "allergy_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "user_id",
+            "columnName": "user_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "allergen",
+            "columnName": "allergen",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "reaction",
+            "columnName": "reaction",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "severity",
+            "columnName": "severity",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "recorded_date",
+            "columnName": "recorded_date",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "allergy_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_allergy_user_id_allergen",
+            "unique": true,
+            "columnNames": [
+              "user_id",
+              "allergen"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_allergy_user_id_allergen` ON `${TABLE_NAME}` (`user_id`, `allergen`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "individual_user",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "user_id"
+            ],
+            "referencedColumns": [
+              "user_id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "vital_sign",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`vital_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `user_id` INTEGER NOT NULL, `measured_at` TEXT NOT NULL, `vital_type` TEXT NOT NULL, `value_numeric` REAL, `value_text` TEXT, `unit` TEXT, `source` TEXT, FOREIGN KEY(`user_id`) REFERENCES `individual_user`(`user_id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "vital_id",
+            "columnName": "vital_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "user_id",
+            "columnName": "user_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "measured_at",
+            "columnName": "measured_at",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "vital_type",
+            "columnName": "vital_type",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "value_numeric",
+            "columnName": "value_numeric",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "value_text",
+            "columnName": "value_text",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "unit",
+            "columnName": "unit",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "source",
+            "columnName": "source",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "vital_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_vital_user_time",
+            "unique": false,
+            "columnNames": [
+              "user_id",
+              "measured_at"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_vital_user_time` ON `${TABLE_NAME}` (`user_id`, `measured_at`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "individual_user",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "user_id"
+            ],
+            "referencedColumns": [
+              "user_id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "fhir_resource_type",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`fhir_resource_type_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `resource_type` TEXT NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "fhir_resource_type_id",
+            "columnName": "fhir_resource_type_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "resource_type",
+            "columnName": "resource_type",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "fhir_resource_type_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_fhir_resource_type_resource_type",
+            "unique": true,
+            "columnNames": [
+              "resource_type"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_fhir_resource_type_resource_type` ON `${TABLE_NAME}` (`resource_type`)"
+          }
+        ]
+      },
+      {
+        "tableName": "fhir_resource",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`fhir_resource_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `user_id` INTEGER NOT NULL, `fhir_resource_type_id` INTEGER NOT NULL, `source_organization_id` INTEGER, `fhir_id` TEXT, `version_id` TEXT, `last_updated` TEXT, `resource_json` TEXT NOT NULL, FOREIGN KEY(`user_id`) REFERENCES `individual_user`(`user_id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`fhir_resource_type_id`) REFERENCES `fhir_resource_type`(`fhir_resource_type_id`) ON UPDATE NO ACTION ON DELETE NO ACTION , FOREIGN KEY(`source_organization_id`) REFERENCES `organization`(`organization_id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "fields": [
+          {
+            "fieldPath": "fhir_resource_id",
+            "columnName": "fhir_resource_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "user_id",
+            "columnName": "user_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fhir_resource_type_id",
+            "columnName": "fhir_resource_type_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "source_organization_id",
+            "columnName": "source_organization_id",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "fhir_id",
+            "columnName": "fhir_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "version_id",
+            "columnName": "version_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "last_updated",
+            "columnName": "last_updated",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "resource_json",
+            "columnName": "resource_json",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "fhir_resource_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_fhir_resource_source_organization_id_fhir_resource_type_id_fhir_id_version_id",
+            "unique": true,
+            "columnNames": [
+              "source_organization_id",
+              "fhir_resource_type_id",
+              "fhir_id",
+              "version_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_fhir_resource_source_organization_id_fhir_resource_type_id_fhir_id_version_id` ON `${TABLE_NAME}` (`source_organization_id`, `fhir_resource_type_id`, `fhir_id`, `version_id`)"
+          },
+          {
+            "name": "idx_fhir_user_type",
+            "unique": false,
+            "columnNames": [
+              "user_id",
+              "fhir_resource_type_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_fhir_user_type` ON `${TABLE_NAME}` (`user_id`, `fhir_resource_type_id`)"
+          },
+          {
+            "name": "index_fhir_resource_fhir_resource_type_id",
+            "unique": false,
+            "columnNames": [
+              "fhir_resource_type_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_fhir_resource_fhir_resource_type_id` ON `${TABLE_NAME}` (`fhir_resource_type_id`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "individual_user",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "user_id"
+            ],
+            "referencedColumns": [
+              "user_id"
+            ]
+          },
+          {
+            "table": "fhir_resource_type",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "fhir_resource_type_id"
+            ],
+            "referencedColumns": [
+              "fhir_resource_type_id"
+            ]
+          },
+          {
+            "table": "organization",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "source_organization_id"
+            ],
+            "referencedColumns": [
+              "organization_id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "fhir_resource_link",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`fhir_resource_link_id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `fhir_resource_id` INTEGER NOT NULL, `local_table_name` TEXT NOT NULL, `local_record_id` INTEGER NOT NULL, `link_type` TEXT NOT NULL, FOREIGN KEY(`fhir_resource_id`) REFERENCES `fhir_resource`(`fhir_resource_id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "fhir_resource_link_id",
+            "columnName": "fhir_resource_link_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fhir_resource_id",
+            "columnName": "fhir_resource_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "local_table_name",
+            "columnName": "local_table_name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "local_record_id",
+            "columnName": "local_record_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "link_type",
+            "columnName": "link_type",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "fhir_resource_link_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_fhir_resource_link_fhir_resource_id_local_table_name_local_record_id_link_type",
+            "unique": true,
+            "columnNames": [
+              "fhir_resource_id",
+              "local_table_name",
+              "local_record_id",
+              "link_type"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_fhir_resource_link_fhir_resource_id_local_table_name_local_record_id_link_type` ON `${TABLE_NAME}` (`fhir_resource_id`, `local_table_name`, `local_record_id`, `link_type`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "fhir_resource",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "fhir_resource_id"
+            ],
+            "referencedColumns": [
+              "fhir_resource_id"
+            ]
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'd35fa1f362bcab12d7e5252eeb25213e')"
+    ]
+  }
+}
