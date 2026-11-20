@@ -7,7 +7,13 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
+    alias(libs.plugins.room)
     alias(libs.plugins.google.services)
+}
+
+room {
+    // Exported schema JSON per version; required by MigrationTestHelper and @AutoMigration.
+    schemaDirectory("$projectDir/schemas")
 }
 
 val localProps = Properties().apply {
@@ -69,6 +75,13 @@ android {
 
     sourceSets["main"].java.srcDirs("src/main/kotlin")
     sourceSets["test"].java.srcDirs("src/test/kotlin")
+    // Robolectric migration tests read exported schemas through the app's merged assets,
+    // so expose them to debug builds only (never shipped in release).
+    sourceSets["debug"].assets.srcDirs("$projectDir/schemas")
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
 }
 
 dependencies {
@@ -119,5 +132,8 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.mockk)
     testImplementation(libs.turbine)
+    testImplementation(libs.room.testing)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
     androidTestImplementation(libs.androidx.junit)
 }

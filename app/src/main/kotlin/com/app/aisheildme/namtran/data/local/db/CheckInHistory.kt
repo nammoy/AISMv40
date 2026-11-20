@@ -1,13 +1,11 @@
 package com.app.aisheildme.namtran.data.local.db
 
 import androidx.room.Dao
-import androidx.room.Database
 import androidx.room.Entity
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
-import androidx.room.RoomDatabase
 import com.app.aisheildme.namtran.domain.model.SavedCheckInSummary
 import kotlinx.coroutines.flow.Flow
 
@@ -65,13 +63,4 @@ interface CheckInHistoryDao {
 
     @Query("DELETE FROM checkin_ai_summaries")
     suspend fun clear()
-}
-
-@Database(entities = [CheckInSummaryEntity::class], version = 1, exportSchema = false)
-abstract class AppDatabase : RoomDatabase() {
-    abstract fun checkInHistoryDao(): CheckInHistoryDao
-
-    companion object {
-        const val NAME = "checkin_history.db"
-    }
 }

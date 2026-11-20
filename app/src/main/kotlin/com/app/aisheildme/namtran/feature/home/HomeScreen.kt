@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.ShoppingBasket
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -252,6 +253,7 @@ private fun Industries(onIndustry: (Industry) -> Unit) {
         IndustryCard(Industry.Retail, Icons.Default.ShoppingBasket, Modifier.weight(1f), onIndustry)
         IndustryCard(Industry.Banking, Icons.Default.AccountBalance, Modifier.weight(1f), onIndustry)
         IndustryCard(Industry.Healthcare, Icons.Default.Favorite, Modifier.weight(1f), onIndustry)
+        IndustryCard(Industry.Insurance, Icons.Default.Shield, Modifier.weight(1f), onIndustry)
     }
 }
 
