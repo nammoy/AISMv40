@@ -9,7 +9,7 @@ Detailed description of the conversion of the AI-ShieldMe Android app's Room dat
 | Repository | `https://github.com/nammoy/AISMv2`, branch `main` |
 | Local copy | `D:\AISMv21-withSQLite` (this folder) |
 | Commits | `3648a70` conversion + Insurance · `75f9b01` 2×2 industry grid · `bd75eb2` merge into `main` |
-| App ID | `com.app.aisheildme.bytrix` (the "Bytrix" app on the phone) |
+| App ID | `com.app.aisheildme.namtran` (was `com.app.aisheildme.bytrix`, the "Bytrix" app on the phone, when this conversion was done) |
 | Source of the design | `D:\A-InstructionConvertToSQLite\ai_shieldme_3nf_schema-Complete.txt` and `ConvertToSQLite.docx` |
 
 ---
