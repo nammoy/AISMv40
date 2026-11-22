@@ -10,7 +10,7 @@ and 4 will be built in the phases described in section 6.
 
 | | |
 |---|---|
-| Repository | `https://github.com/nammoy/AISMv3`, local `D:\AISMv3`, package `com.app.aisheildme.namtran` |
+| Repository | `https://github.com/nammoy/AISMv30` (private), local `D:\AISMv3`, package `com.app.aisheildme.namtran` |
 | Platform | Android, Kotlin, Jetpack Compose, Hilt, Room on SQLite, min API 26 |
 | On-device model | Gemini Nano through ML Kit GenAI Prompt API (`com.google.mlkit:genai-prompt`) |
 | Industries | Healthcare, Banking, Retail, Insurance |
