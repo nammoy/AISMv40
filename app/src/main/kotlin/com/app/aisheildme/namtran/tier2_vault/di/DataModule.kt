@@ -4,6 +4,9 @@ import android.content.Context
 import androidx.room.Room
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.AppDatabase
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.CheckInHistoryDao
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.crypto.EncryptedVaultOpenHelperFactory
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.crypto.KeystoreVaultKeyProvider
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.crypto.VaultKeyProvider
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.CoreDao
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.InsuranceDao
 import com.app.aisheildme.namtran.tier2_vault.data.remote.api.DocumentApi
@@ -56,9 +59,16 @@ object DataModule {
 
     @Provides
     @Singleton
-    fun provideDatabase(@ApplicationContext context: Context): AppDatabase =
+    fun provideVaultKeyProvider(@ApplicationContext context: Context): VaultKeyProvider =
+        KeystoreVaultKeyProvider(context)
+
+    @Provides
+    @Singleton
+    fun provideDatabase(@ApplicationContext context: Context, keys: VaultKeyProvider): AppDatabase =
         // No fallbackToDestructiveMigration(): a missing migration must fail loudly, never wipe the vault.
         Room.databaseBuilder(context, AppDatabase::class.java, AppDatabase.NAME)
+            // SQLCipher; converts an existing plaintext vault in place on first open.
+            .openHelperFactory(EncryptedVaultOpenHelperFactory(context, keys))
             .addCallback(AppDatabase.CreateCallback)
             .build()
 
