@@ -108,7 +108,7 @@ class VaultMigrationTest {
     }
 
     companion object {
-        const val LATEST = 5
+        const val LATEST = 6
 
         val SEED_TABLES = listOf(
             "fhir_resource_type", "credit_bureau", "credit_score_model", "credit_account_type",

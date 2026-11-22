@@ -90,7 +90,7 @@ class BasicInfoViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
             try {
-                val message = authRepository.register(
+                authRepository.register(
                     firstName = args.firstName,
                     lastName = args.lastName,
                     email = args.email,
@@ -106,7 +106,7 @@ class BasicInfoViewModel @Inject constructor(
                         zipcode = s.zipcode.trim(),
                     ),
                 )
-                _uiState.update { it.copy(message = UiMessage.success(message)) }
+                _uiState.update { it.copy(message = UiMessage.success("Your account was created on this phone.")) }
                 _events.tryEmit(args.email)
             } catch (e: AppException) {
                 _uiState.update { it.copy(message = UiMessage.error(e.message)) }

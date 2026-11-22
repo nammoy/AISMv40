@@ -5,7 +5,9 @@ import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.migration.AutoMigrationSpec
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.AccountDao
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.AiRequestLogEntity
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.LocalAccountEntity
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.AllergyEntity
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankAccountEntity
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankingTransactionEntity
@@ -79,11 +81,12 @@ import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.VendorConnecti
  *  3  reservation, doctor, personal health, FHIR (+ fhir_resource_type seed)
  *  4  purchase, retail, banking, QuickBooks Online, Credit Karma (+ credit reference seeds)
  *  5  insurance (+ policy type / coverage category seeds)  -> all 57 tables of the 3NF schema
+ *  6  local_account: on-device sign-in (password / PIN hashes), replacing the server login
  *
  * File name is kept as "checkin_history.db" so existing installs upgrade in place.
  */
 @Database(
-    version = 5,
+    version = 6,
     exportSchema = true,
     entities = [
         CheckInSummaryEntity::class,
@@ -148,15 +151,19 @@ import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.VendorConnecti
         InsuranceClaimEntity::class,
         InsuranceClaimLineEntity::class,
         InsuranceDocumentEntity::class,
+        // v6 on-device accounts
+        LocalAccountEntity::class,
     ],
     autoMigrations = [
         AutoMigration(from = 1, to = 2, spec = AppDatabase.VaultExtrasSpec::class),
         AutoMigration(from = 2, to = 3, spec = AppDatabase.VaultExtrasSpec::class),
         AutoMigration(from = 3, to = 4, spec = AppDatabase.VaultExtrasSpec::class),
         AutoMigration(from = 4, to = 5, spec = AppDatabase.VaultExtrasSpec::class),
+        AutoMigration(from = 5, to = 6, spec = AppDatabase.VaultExtrasSpec::class),
     ],
 )
 abstract class AppDatabase : RoomDatabase() {
+    abstract fun accountDao(): AccountDao
     abstract fun checkInHistoryDao(): CheckInHistoryDao
     abstract fun coreDao(): CoreDao
     abstract fun clinicalDao(): ClinicalDao

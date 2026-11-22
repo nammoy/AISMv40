@@ -1,21 +1,13 @@
 package com.app.aisheildme.namtran.tier2_vault.di
 
-import android.content.Context
 import com.app.aisheildme.namtran.BuildConfig
-import com.app.aisheildme.namtran.tier2_vault.data.local.SessionStore
 import com.app.aisheildme.namtran.tier2_vault.data.remote.AuthInterceptor
 import com.app.aisheildme.namtran.tier2_vault.data.remote.ErrorMappingInterceptor
 import com.app.aisheildme.namtran.tier2_vault.data.remote.SafeConverterFactory
-import com.app.aisheildme.namtran.tier2_vault.data.remote.UnauthorizedInterceptor
-import com.app.aisheildme.namtran.tier2_vault.data.remote.api.AuthApi
-import com.app.aisheildme.namtran.tier2_vault.data.repository.DeviceTokenProvider
-import com.app.aisheildme.namtran.tier2_vault.data.FirebaseDeviceTokenProvider
 import com.jakewharton.retrofit2.converter.kotlinx.serialization.asConverterFactory
-import dagger.Binds
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
-import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
@@ -41,25 +33,17 @@ object NetworkModule {
         explicitNulls = false
     }
 
-    @Provides
-    @Singleton
-    fun provideSessionStore(
-        @ApplicationContext context: Context,
-        json: Json,
-    ): SessionStore = SessionStore(context, json)
+    // ---- Temporary: the features not yet moved into the vault still use the old server. ----
 
     @Provides
     @Singleton
-    fun provideOkHttp(
-        sessionStore: SessionStore,
-        json: Json,
-    ): OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(30, TimeUnit.SECONDS)
+    fun provideOkHttp(json: Json): OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
-        .addInterceptor(AuthInterceptor(sessionStore))
+        .callTimeout(45, TimeUnit.SECONDS)
+        .addInterceptor(AuthInterceptor())
         .addInterceptor(ErrorMappingInterceptor(json))
-        .addInterceptor(UnauthorizedInterceptor(sessionStore))
         .apply {
             if (BuildConfig.DEBUG) {
                 addInterceptor(
@@ -80,19 +64,4 @@ object NetworkModule {
             SafeConverterFactory(json.asConverterFactory("application/json".toMediaType())),
         )
         .build()
-
-    @Provides
-    @Singleton
-    fun provideAuthApi(retrofit: Retrofit): AuthApi = retrofit.create(AuthApi::class.java)
-}
-
-@Module
-@InstallIn(SingletonComponent::class)
-abstract class BindsModule {
-
-    @Binds
-    @Singleton
-    abstract fun bindDeviceTokenProvider(
-        impl: FirebaseDeviceTokenProvider,
-    ): DeviceTokenProvider
 }

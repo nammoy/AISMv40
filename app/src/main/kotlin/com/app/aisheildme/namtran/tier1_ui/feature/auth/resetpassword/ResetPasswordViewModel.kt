@@ -102,7 +102,7 @@ class ResetPasswordViewModel @Inject constructor(
                     )
                 }
                 _uiState.update { it.copy(message = UiMessage.success(message)) }
-                authRepository.logout(callApi = false)
+                authRepository.logout()
                 _events.tryEmit(Unit)
             } catch (e: AppException) {
                 _uiState.update { it.copy(message = UiMessage.error(e.message)) }

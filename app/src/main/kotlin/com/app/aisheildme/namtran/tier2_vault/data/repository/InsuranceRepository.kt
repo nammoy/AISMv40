@@ -1,7 +1,6 @@
 package com.app.aisheildme.namtran.tier2_vault.data.repository
 
 import com.app.aisheildme.namtran.core.common.AppException
-import com.app.aisheildme.namtran.tier2_vault.data.local.SessionStore
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.ClaimStatus
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.ClaimType
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.InsuranceClaimEntity
@@ -67,21 +66,19 @@ data class NewInsuranceCoverage(
 )
 
 /**
- * Insurance is local-first: the 3NF insurance_* tables are the source of truth (there is no
- * insurance endpoint on the server). The only server input is the profile's InsuranceInfo,
- * used to pre-fill the first policy form.
+ * Insurance is local: the 3NF insurance_* tables are the source of truth. The profile's
+ * InsuranceInfo is used to pre-fill the first policy form.
  */
 @Singleton
 class InsuranceRepository @Inject constructor(
     private val dao: InsuranceDao,
     private val vaultUsers: VaultUserRepository,
-    private val sessionStore: SessionStore,
+    private val authRepository: AuthRepository,
 ) {
     @OptIn(ExperimentalCoroutinesApi::class)
     fun observePolicies(): Flow<List<InsurancePolicySummary>> =
-        sessionStore.user.flatMapLatest { user ->
-            if (user == null || user.id == 0) flowOf(emptyList())
-            else dao.observePolicies(vaultUsers.ensureUser(user))
+        vaultUsers.userId.flatMapLatest { userId ->
+            if (userId == null) flowOf(emptyList()) else dao.observePolicies(userId)
         }
 
     fun observePolicy(policyId: Long): Flow<InsurancePolicySummary?> = dao.observePolicySummary(policyId)
@@ -92,9 +89,9 @@ class InsuranceRepository @Inject constructor(
     suspend fun policyTypes(): List<InsurancePolicyTypeEntity> = dao.policyTypes()
     suspend fun coverageCategories(): List<InsuranceCoverageCategoryEntity> = dao.coverageCategories()
 
-    /** Pre-fill from the server profile (provider / policy # / group #) when present. */
+    /** Pre-fill from the profile's insurance (provider / policy # / group #) when present. */
     suspend fun profilePrefill(): NewInsurancePolicy {
-        val info = sessionStore.currentUser()?.insurance ?: return NewInsurancePolicy()
+        val info = authRepository.currentUser()?.insurance ?: return NewInsurancePolicy()
         return NewInsurancePolicy(
             providerName = info.provider.orEmpty(),
             policyNumber = info.policyNumber.orEmpty(),

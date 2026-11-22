@@ -2,8 +2,6 @@ package com.app.aisheildme.namtran.tier2_vault.data.remote
 
 import com.app.aisheildme.namtran.BuildConfig
 import com.app.aisheildme.namtran.core.common.AppException
-import com.app.aisheildme.namtran.tier2_vault.data.local.SessionStore
-import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -12,9 +10,8 @@ import okhttp3.Interceptor
 import okhttp3.Response
 import java.io.IOException
 
-class AuthInterceptor(
-    private val sessionStore: SessionStore,
-) : Interceptor {
+/** Adds the app token for the old server. There is no user session token any more. */
+class AuthInterceptor : Interceptor {
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val original = chain.request()
@@ -23,35 +20,16 @@ class AuthInterceptor(
             return chain.proceed(original)
         }
 
-        val builder = original.newBuilder()
+        val request = original.newBuilder()
             .header("token", BuildConfig.APP_TOKEN)
             .header("Accept", "application/json")
+            .build()
 
-        if (original.header("Authorization") == null) {
-            val stored = runBlocking { sessionStore.apiToken() }
-            if (!stored.isNullOrEmpty()) {
-                builder.header("Authorization", stored)
-            }
-        }
-
-        return chain.proceed(builder.build())
+        return chain.proceed(request)
     }
 
     private companion object {
         val API_HOST: String = BuildConfig.BASE_URL.toHttpUrlOrNull()?.host ?: ""
-    }
-}
-
-class UnauthorizedInterceptor(
-    private val sessionStore: SessionStore,
-) : Interceptor {
-
-    override fun intercept(chain: Interceptor.Chain): Response {
-        val response = chain.proceed(chain.request())
-        if (response.code == 401) {
-            runBlocking { sessionStore.clear() }
-        }
-        return response
     }
 }
 
