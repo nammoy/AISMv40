@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -31,13 +32,15 @@ class SessionStore @Inject constructor(
     @param:ApplicationContext private val context: Context,
 ) {
     private object Keys {
-        val ACCOUNT_ID = longPreferencesKey("account_id")
+        // "local_account_id", not "account_id": an earlier on-device test build stored an Int under that name.
+        val ACCOUNT_ID = longPreferencesKey("local_account_id")
         val REMEMBERED_EMAIL = stringPreferencesKey("remembered_email")
         val BIOMETRIC_ENABLED = booleanPreferencesKey("biometric_enabled")
 
         // Written by the old server-based build: a plaintext profile copy and an API token.
         val LEGACY_USER = stringPreferencesKey("user")
         val LEGACY_API_TOKEN = stringPreferencesKey("api_token")
+        val LEGACY_ACCOUNT_ID = intPreferencesKey("account_id")
     }
 
     private val preferences: Flow<Preferences> = context.dataStore.data
@@ -61,6 +64,7 @@ class SessionStore @Inject constructor(
         context.dataStore.edit { prefs ->
             prefs.remove(Keys.LEGACY_USER)
             prefs.remove(Keys.LEGACY_API_TOKEN)
+            prefs.remove(Keys.LEGACY_ACCOUNT_ID)
         }
     }
 
