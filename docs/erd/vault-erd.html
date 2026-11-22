@@ -1,0 +1,871 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI-ShieldMe Vault ERD</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+  /* Layout: one reading column; sticky section index; each domain diagram scrolls sideways in its own frame */
+  :root {
+    --bg: #f5f7f8;
+    --surface: #ffffff;
+    --fg: #17212b;
+    --muted: #5b6b78;
+    --line: #d5dde3;
+    --accent: #0f6f7c;
+    --accent-soft: #e0f0f1;
+    --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+    --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #10161b; --surface: #172028; --fg: #e3eaef; --muted: #93a3b0;
+      --line: #2a3742; --accent: #5cc3cf; --accent-soft: #173138; color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #10161b; --surface: #172028; --fg: #e3eaef; --muted: #93a3b0;
+    --line: #2a3742; --accent: #5cc3cf; --accent-soft: #173138; color-scheme: dark;
+  }
+  body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 15px; line-height: 1.55; }
+  body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+  .wrap {
+    max-width: 1180px; margin: 0 auto;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 2.5rem 4rem;
+    display: grid; gap: 2rem;
+  }
+  h1, h2 { font-family: var(--font-display); text-wrap: balance; margin: 0; }
+  h1 { font-size: clamp(1.7rem, 4vw, 2.4rem); font-weight: 600; letter-spacing: -0.01em; }
+  h2 { font-size: 1.3rem; font-weight: 600; }
+  p { margin: 0; max-width: 68ch; }
+  code { font-family: var(--font-mono); font-size: 0.88em; color: var(--accent); }
+  .intro { display: grid; gap: 0.75rem; }
+  .eyebrow { font-family: var(--font-mono); font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+  .stats { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; font-family: var(--font-mono); font-size: 0.85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .stats b { color: var(--fg); font-weight: 500; }
+
+  nav {
+    position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5;
+    background: var(--bg); border-bottom: 1px solid var(--line);
+    display: flex; gap: 0.4rem; overflow-x: auto; padding-block: 0.6rem;
+    scrollbar-width: thin;
+  }
+  nav a {
+    flex: none; text-decoration: none; color: var(--fg); font-size: 0.85rem;
+    padding: 0.3rem 0.7rem; border: 1px solid var(--line); border-radius: 999px; background: var(--surface);
+  }
+  nav a span { font-family: var(--font-mono); color: var(--muted); font-size: 0.78rem; margin-left: 0.2rem; }
+  nav a:hover, nav a:focus-visible { border-color: var(--accent); outline: none; }
+  nav a:focus-visible { box-shadow: 0 0 0 2px var(--accent-soft); }
+
+  .legend {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 0.75rem 1.5rem;
+    font-size: 0.88rem; color: var(--muted);
+    border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding-block: 1rem;
+  }
+  .legend div { display: flex; gap: 0.6rem; align-items: baseline; min-width: 0; }
+  .legend code { flex: none; }
+
+  .domain { display: grid; gap: 0.6rem; scroll-margin-top: calc(env(safe-area-inset-top, 0px) + 4rem); }
+  .domain header { display: flex; align-items: baseline; gap: 0.75rem; flex-wrap: wrap; }
+  .count { font-family: var(--font-mono); font-size: 0.8rem; color: var(--accent); background: var(--accent-soft); padding: 0.1rem 0.5rem; border-radius: 4px; }
+  .note { color: var(--fg); }
+  .ext { color: var(--muted); font-size: 0.88rem; }
+  .diagram {
+    overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
+    padding: 1rem; margin-top: 0.4rem; min-width: 0;
+  }
+  .diagram pre.mermaid { margin: 0; background: transparent; min-width: max-content; }
+  .diagram svg { max-width: none !important; height: auto; }
+  #overview .diagram svg { max-width: 100% !important; }
+  footer { color: var(--muted); font-size: 0.85rem; border-top: 1px solid var(--line); padding-top: 1rem; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+</style>
+
+<div class="wrap">
+  <div class="intro">
+    <span class="eyebrow">Room / SQLite &middot; checkin_history.db</span>
+    <h1>AI-ShieldMe Vault ERD</h1>
+    <p>Entity-relationship diagrams for the 3NF private vault, generated from Room's exported schema. Each section shows one domain with every column; tables it borrows from other domains appear as plain boxes.</p>
+    <div class="stats"><span>Schema version <b>5</b></span><span><b>58</b> tables</span><span><b>85</b> foreign keys</span></div>
+  </div>
+
+  <nav aria-label="Domains">
+      <a href="#overview">Overview</a>
+      <a href="#core">Core <span>8</span></a>
+      <a href="#commerce">Purchase & Retail <span>6</span></a>
+      <a href="#banking">Banking <span>2</span></a>
+      <a href="#qbo">QuickBooks Online <span>6</span></a>
+      <a href="#credit">Credit Monitoring <span>11</span></a>
+      <a href="#clinical">Reservations, Doctors & Health <span>10</span></a>
+      <a href="#fhir">FHIR Records <span>3</span></a>
+      <a href="#insurance">Insurance <span>11</span></a>
+      <a href="#legacy">Legacy <span>1</span></a>
+  </nav>
+
+  <div class="legend">
+    <div><code>PK</code><span>Primary key. Every id is an auto-increment INTEGER.</span></div>
+    <div><code>FK</code><span>Foreign key to the table on the other end of the line.</span></div>
+    <div><code>UK</code><span>Unique on its own. Multi-column unique keys are in the SQL file.</span></div>
+    <div><code>(cascade)</code><span>Deleting the parent row deletes these rows too.</span></div>
+    <div><code>||--o{</code><span>Required parent: one parent, zero or more children.</span></div>
+    <div><code>|o--o{</code><span>Optional parent: the foreign key column can be NULL.</span></div>
+  </div>
+
+  <section id="overview" class="domain">
+    <header><h2>Overview</h2><span class="count">domain links</span></header>
+    <p class="note">How the domains depend on each other. An arrow points from the domain holding the foreign keys to the domain it references. Nearly everything hangs off <code>individual_user</code> and <code>organization</code> in Core.</p>
+    <div class="diagram"><pre class="mermaid">
+flowchart LR
+    core["Core<br/>8 tables"]
+    commerce["Purchase & Retail<br/>6 tables"]
+    banking["Banking<br/>2 tables"]
+    qbo["QuickBooks Online<br/>6 tables"]
+    credit["Credit Monitoring<br/>11 tables"]
+    clinical["Reservations, Doctors & Health<br/>10 tables"]
+    fhir["FHIR Records<br/>3 tables"]
+    insurance["Insurance<br/>11 tables"]
+    banking -- "2 FKs" --> core
+    clinical -- "10 FKs" --> core
+    commerce -- "5 FKs" --> core
+    credit -- "2 FKs" --> core
+    fhir -- "2 FKs" --> core
+    insurance -- "1 FK" --> banking
+    insurance -- "1 FK" --> clinical
+    insurance -- "6 FKs" --> core
+    insurance -- "1 FK" --> fhir
+    insurance -- "1 FK" --> qbo
+    qbo -- "2 FKs" --> core
+</pre></div>
+  </section>
+
+    <section id="core" class="domain">
+      <header>
+        <h2>Core</h2>
+        <span class="count">8 tables</span>
+      </header>
+      <p class="note">The person at the centre of the vault, the organizations they deal with, consent rules and the AI request audit log.</p>
+      
+      <div class="diagram"><pre class="mermaid">
+erDiagram
+    individual_user {
+        INTEGER user_id PK
+        TEXT external_user_uuid UK "nullable"
+        TEXT first_name
+        TEXT middle_name "nullable"
+        TEXT last_name
+        TEXT date_of_birth "nullable"
+        TEXT gender_code "nullable"
+        TEXT created_at
+        TEXT updated_at
+    }
+    user_contact_method {
+        INTEGER contact_id PK
+        INTEGER user_id FK
+        TEXT contact_type
+        TEXT contact_value
+        INTEGER is_primary
+        TEXT verified_at "nullable"
+    }
+    user_address {
+        INTEGER address_id PK
+        INTEGER user_id FK
+        TEXT address_type
+        TEXT line1
+        TEXT line2 "nullable"
+        TEXT city
+        TEXT state_region "nullable"
+        TEXT postal_code "nullable"
+        TEXT country_code
+        INTEGER is_primary
+    }
+    organization {
+        INTEGER organization_id PK
+        TEXT organization_name
+        TEXT organization_type
+        TEXT tax_id "nullable"
+        TEXT website "nullable"
+    }
+    vendor_connection {
+        INTEGER connection_id PK
+        INTEGER user_id FK
+        INTEGER organization_id FK
+        TEXT connection_type
+        TEXT external_account_id "nullable"
+        TEXT consent_status
+        TEXT consent_granted_at "nullable"
+        TEXT consent_revoked_at "nullable"
+    }
+    consent_rule {
+        INTEGER consent_rule_id PK
+        INTEGER user_id FK
+        TEXT domain_name
+        TEXT data_category
+        INTEGER allow_share
+        INTEGER minimum_required_only
+        TEXT rule_notes "nullable"
+        TEXT effective_from
+        TEXT effective_to "nullable"
+    }
+    user_domain_record_link {
+        INTEGER user_domain_record_link_id PK
+        INTEGER user_id FK
+        TEXT domain_name
+        TEXT table_name
+        INTEGER record_id
+        TEXT linked_at
+    }
+    ai_request_log {
+        INTEGER ai_request_id PK
+        INTEGER user_id FK
+        INTEGER organization_id FK "nullable"
+        TEXT request_domain
+        TEXT requested_data
+        TEXT ai_decision
+        TEXT decision_reason "nullable"
+        TEXT created_at
+    }
+    individual_user ||--o{ user_contact_method : "user_id (cascade)"
+    individual_user ||--o{ user_address : "user_id (cascade)"
+    individual_user ||--o{ vendor_connection : "user_id (cascade)"
+    organization ||--o{ vendor_connection : "organization_id"
+    individual_user ||--o{ consent_rule : "user_id (cascade)"
+    individual_user ||--o{ user_domain_record_link : "user_id (cascade)"
+    individual_user ||--o{ ai_request_log : "user_id (cascade)"
+    organization |o--o{ ai_request_log : "organization_id"
+</pre></div>
+    </section>
+    <section id="commerce" class="domain">
+      <header>
+        <h2>Purchase & Retail</h2>
+        <span class="count">6 tables</span>
+      </header>
+      <p class="note">Orders, line items, the product catalog, loyalty profiles and returns.</p>
+      <p class="ext">Plain boxes are tables from other sections: <code>individual_user</code>, <code>organization</code>.</p>
+      <div class="diagram"><pre class="mermaid">
+erDiagram
+    purchase_order {
+        INTEGER purchase_id PK
+        INTEGER user_id FK
+        INTEGER organization_id FK "nullable"
+        TEXT purchase_date
+        TEXT order_number "nullable"
+        TEXT purchase_status
+        TEXT currency_code
+        REAL subtotal_amount
+        REAL tax_amount
+        REAL total_amount
+    }
+    product_catalog {
+        INTEGER product_id PK
+        INTEGER organization_id FK "nullable"
+        TEXT sku "nullable"
+        TEXT product_name
+        TEXT product_category "nullable"
+        TEXT upc_code "nullable"
+    }
+    purchase_line_item {
+        INTEGER purchase_line_id PK
+        INTEGER purchase_id FK
+        INTEGER product_id FK "nullable"
+        TEXT item_description
+        REAL quantity
+        REAL unit_price
+        REAL line_total
+    }
+    retail_profile {
+        INTEGER retail_profile_id PK
+        INTEGER user_id FK
+        INTEGER organization_id FK
+        TEXT loyalty_number "nullable"
+        TEXT membership_level "nullable"
+        TEXT preferred_store_location "nullable"
+    }
+    retail_preference {
+        INTEGER retail_preference_id PK
+        INTEGER retail_profile_id FK
+        TEXT preference_name
+        TEXT preference_value
+    }
+    retail_return {
+        INTEGER return_id PK
+        INTEGER purchase_line_id FK
+        TEXT return_date
+        REAL quantity_returned
+        REAL refund_amount
+        TEXT return_reason "nullable"
+    }
+    individual_user ||--o{ purchase_order : "user_id (cascade)"
+    organization |o--o{ purchase_order : "organization_id"
+    organization |o--o{ product_catalog : "organization_id"
+    purchase_order ||--o{ purchase_line_item : "purchase_id (cascade)"
+    product_catalog |o--o{ purchase_line_item : "product_id"
+    individual_user ||--o{ retail_profile : "user_id (cascade)"
+    organization ||--o{ retail_profile : "organization_id"
+    retail_profile ||--o{ retail_preference : "retail_profile_id (cascade)"
+    purchase_line_item ||--o{ retail_return : "purchase_line_id"
+</pre></div>
+    </section>
+    <section id="banking" class="domain">
+      <header>
+        <h2>Banking</h2>
+        <span class="count">2 tables</span>
+      </header>
+      <p class="note">Bank accounts and their transactions.</p>
+      <p class="ext">Plain boxes are tables from other sections: <code>individual_user</code>, <code>organization</code>.</p>
+      <div class="diagram"><pre class="mermaid">
+erDiagram
+    bank_account {
+        INTEGER bank_account_id PK
+        INTEGER user_id FK
+        INTEGER organization_id FK
+        TEXT account_type
+        TEXT account_name "nullable"
+        TEXT masked_account_number
+        TEXT currency_code
+        TEXT opened_date "nullable"
+        TEXT closed_date "nullable"
+    }
+    banking_transaction {
+        INTEGER banking_transaction_id PK
+        INTEGER bank_account_id FK
+        TEXT transaction_date
+        TEXT posted_date "nullable"
+        TEXT transaction_type
+        TEXT description
+        REAL amount
+        TEXT currency_code
+        TEXT merchant_name "nullable"
+        TEXT external_transaction_id "nullable"
+    }
+    individual_user ||--o{ bank_account : "user_id (cascade)"
+    organization ||--o{ bank_account : "organization_id"
+    bank_account ||--o{ banking_transaction : "bank_account_id (cascade)"
+</pre></div>
+    </section>
+    <section id="qbo" class="domain">
+      <header>
+        <h2>QuickBooks Online</h2>
+        <span class="count">6 tables</span>
+      </header>
+      <p class="note">A connected QBO company with its chart of accounts, customers, vendors and transactions.</p>
+      <p class="ext">Plain boxes are tables from other sections: <code>individual_user</code>, <code>organization</code>.</p>
+      <div class="diagram"><pre class="mermaid">
+erDiagram
+    qbo_company {
+        INTEGER qbo_company_id PK
+        INTEGER user_id FK
+        INTEGER organization_id FK "nullable"
+        TEXT realm_id UK
+        TEXT company_name
+        TEXT base_currency_code
+        TEXT connected_at "nullable"
+    }
+    qbo_account {
+        INTEGER qbo_account_id PK
+        INTEGER qbo_company_id FK
+        TEXT qbo_external_id
+        TEXT account_name
+        TEXT account_type
+        TEXT account_subtype "nullable"
+        INTEGER active
+    }
+    qbo_customer {
+        INTEGER qbo_customer_id PK
+        INTEGER qbo_company_id FK
+        TEXT qbo_external_id
+        TEXT display_name
+        TEXT email "nullable"
+        TEXT phone "nullable"
+        INTEGER active
+    }
+    qbo_vendor {
+        INTEGER qbo_vendor_id PK
+        INTEGER qbo_company_id FK
+        TEXT qbo_external_id
+        TEXT display_name
+        TEXT email "nullable"
+        TEXT phone "nullable"
+        INTEGER active
+    }
+    qbo_transaction {
+        INTEGER qbo_transaction_id PK
+        INTEGER qbo_company_id FK
+        TEXT qbo_external_id
+        TEXT transaction_type
+        TEXT transaction_date
+        TEXT due_date "nullable"
+        REAL total_amount
+        TEXT currency_code
+        INTEGER qbo_customer_id FK "nullable"
+        INTEGER qbo_vendor_id FK "nullable"
+    }
+    qbo_transaction_line {
+        INTEGER qbo_transaction_line_id PK
+        INTEGER qbo_transaction_id FK
+        INTEGER qbo_account_id FK "nullable"
+        INTEGER line_number
+        TEXT description "nullable"
+        REAL amount
+    }
+    individual_user ||--o{ qbo_company : "user_id (cascade)"
+    organization |o--o{ qbo_company : "organization_id"
+    qbo_company ||--o{ qbo_account : "qbo_company_id (cascade)"
+    qbo_company ||--o{ qbo_customer : "qbo_company_id (cascade)"
+    qbo_company ||--o{ qbo_vendor : "qbo_company_id (cascade)"
+    qbo_company ||--o{ qbo_transaction : "qbo_company_id (cascade)"
+    qbo_customer |o--o{ qbo_transaction : "qbo_customer_id"
+    qbo_vendor |o--o{ qbo_transaction : "qbo_vendor_id"
+    qbo_transaction ||--o{ qbo_transaction_line : "qbo_transaction_id (cascade)"
+    qbo_account |o--o{ qbo_transaction_line : "qbo_account_id"
+</pre></div>
+    </section>
+    <section id="credit" class="domain">
+      <header>
+        <h2>Credit Monitoring</h2>
+        <span class="count">11 tables</span>
+      </header>
+      <p class="note">Credit profile, score history by bureau and model, report snapshots, accounts, inquiries, score factors and offers.</p>
+      <p class="ext">Plain boxes are tables from other sections: <code>individual_user</code>, <code>organization</code>.</p>
+      <div class="diagram"><pre class="mermaid">
+erDiagram
+    credit_karma_profile {
+        INTEGER credit_karma_profile_id PK
+        INTEGER user_id FK
+        INTEGER organization_id FK "nullable"
+        TEXT external_member_id "nullable"
+        TEXT profile_status
+        TEXT connected_at "nullable"
+        TEXT last_synced_at "nullable"
+    }
+    credit_bureau {
+        INTEGER credit_bureau_id PK
+        TEXT bureau_name UK
+    }
+    credit_score_model {
+        INTEGER credit_score_model_id PK
+        TEXT model_name
+        TEXT model_version "nullable"
+        INTEGER score_min "nullable"
+        INTEGER score_max "nullable"
+    }
+    credit_score_history {
+        INTEGER credit_score_history_id PK
+        INTEGER credit_karma_profile_id FK
+        INTEGER credit_bureau_id FK
+        INTEGER credit_score_model_id FK
+        INTEGER score_value
+        TEXT score_date
+        TEXT score_band "nullable"
+        TEXT source_reference "nullable"
+    }
+    credit_report_snapshot {
+        INTEGER credit_report_snapshot_id PK
+        INTEGER credit_karma_profile_id FK
+        INTEGER credit_bureau_id FK
+        TEXT report_date
+        TEXT report_reference_id "nullable"
+        TEXT raw_report_json "nullable"
+    }
+    credit_account_type {
+        INTEGER credit_account_type_id PK
+        TEXT account_type_name UK
+    }
+    credit_report_account {
+        INTEGER credit_report_account_id PK
+        INTEGER credit_report_snapshot_id FK
+        INTEGER credit_account_type_id FK
+        TEXT creditor_name
+        TEXT masked_account_number "nullable"
+        TEXT account_status "nullable"
+        TEXT opened_date "nullable"
+        TEXT closed_date "nullable"
+        REAL credit_limit_amount "nullable"
+        REAL balance_amount "nullable"
+        REAL monthly_payment_amount "nullable"
+        TEXT last_reported_date "nullable"
+    }
+    credit_inquiry {
+        INTEGER credit_inquiry_id PK
+        INTEGER credit_report_snapshot_id FK
+        TEXT inquiry_date
+        TEXT inquiry_type
+        TEXT requester_name
+        TEXT purpose "nullable"
+    }
+    credit_factor {
+        INTEGER credit_factor_id PK
+        TEXT factor_name UK
+        TEXT factor_description "nullable"
+    }
+    credit_score_factor_result {
+        INTEGER credit_score_factor_result_id PK
+        INTEGER credit_score_history_id FK
+        INTEGER credit_factor_id FK
+        TEXT factor_rating "nullable"
+        TEXT factor_value "nullable"
+    }
+    credit_recommendation {
+        INTEGER credit_recommendation_id PK
+        INTEGER credit_karma_profile_id FK
+        TEXT recommendation_type
+        TEXT provider_name "nullable"
+        TEXT recommendation_title
+        TEXT recommendation_reason "nullable"
+        TEXT offer_reference_id "nullable"
+        TEXT created_at
+        TEXT expires_at "nullable"
+    }
+    individual_user ||--o{ credit_karma_profile : "user_id (cascade)"
+    organization |o--o{ credit_karma_profile : "organization_id"
+    credit_karma_profile ||--o{ credit_score_history : "credit_karma_profile_id (cascade)"
+    credit_bureau ||--o{ credit_score_history : "credit_bureau_id"
+    credit_score_model ||--o{ credit_score_history : "credit_score_model_id"
+    credit_karma_profile ||--o{ credit_report_snapshot : "credit_karma_profile_id (cascade)"
+    credit_bureau ||--o{ credit_report_snapshot : "credit_bureau_id"
+    credit_report_snapshot ||--o{ credit_report_account : "credit_report_snapshot_id (cascade)"
+    credit_account_type ||--o{ credit_report_account : "credit_account_type_id"
+    credit_report_snapshot ||--o{ credit_inquiry : "credit_report_snapshot_id (cascade)"
+    credit_score_history ||--o{ credit_score_factor_result : "credit_score_history_id (cascade)"
+    credit_factor ||--o{ credit_score_factor_result : "credit_factor_id"
+    credit_karma_profile ||--o{ credit_recommendation : "credit_karma_profile_id (cascade)"
+</pre></div>
+    </section>
+    <section id="clinical" class="domain">
+      <header>
+        <h2>Reservations, Doctors & Health</h2>
+        <span class="count">10 tables</span>
+      </header>
+      <p class="note">Bookings, care team, visits, conditions, medications, allergies and vitals.</p>
+      <p class="ext">Plain boxes are tables from other sections: <code>individual_user</code>, <code>organization</code>.</p>
+      <div class="diagram"><pre class="mermaid">
+erDiagram
+    reservation {
+        INTEGER reservation_id PK
+        INTEGER user_id FK
+        INTEGER organization_id FK "nullable"
+        TEXT reservation_type
+        TEXT confirmation_number "nullable"
+        TEXT start_time
+        TEXT end_time "nullable"
+        TEXT reservation_status
+        TEXT notes "nullable"
+    }
+    reservation_participant {
+        INTEGER reservation_participant_id PK
+        INTEGER reservation_id FK
+        INTEGER user_id FK "nullable"
+        TEXT participant_name "nullable"
+        TEXT participant_role
+    }
+    doctor {
+        INTEGER doctor_id PK
+        INTEGER organization_id FK "nullable"
+        TEXT first_name
+        TEXT last_name
+        TEXT specialty "nullable"
+        TEXT npi_number UK "nullable"
+        TEXT phone "nullable"
+        TEXT email "nullable"
+    }
+    user_doctor_relationship {
+        INTEGER user_doctor_id PK
+        INTEGER user_id FK
+        INTEGER doctor_id FK
+        TEXT relationship_type
+        TEXT active_from "nullable"
+        TEXT active_to "nullable"
+        INTEGER is_primary
+    }
+    doctor_visit {
+        INTEGER visit_id PK
+        INTEGER user_id FK
+        INTEGER doctor_id FK
+        INTEGER reservation_id FK "nullable"
+        TEXT visit_date
+        TEXT reason_for_visit "nullable"
+        TEXT diagnosis_summary "nullable"
+        TEXT treatment_summary "nullable"
+        INTEGER follow_up_required
+    }
+    health_condition {
+        INTEGER condition_id PK
+        INTEGER user_id FK
+        TEXT condition_name
+        TEXT diagnosis_date "nullable"
+        TEXT status
+        TEXT notes "nullable"
+    }
+    medication {
+        INTEGER medication_id PK
+        TEXT medication_name
+        TEXT generic_name "nullable"
+        TEXT drug_code "nullable"
+    }
+    user_medication {
+        INTEGER user_medication_id PK
+        INTEGER user_id FK
+        INTEGER medication_id FK
+        TEXT dose "nullable"
+        TEXT frequency "nullable"
+        TEXT start_date "nullable"
+        TEXT end_date "nullable"
+        INTEGER prescribing_doctor_id FK "nullable"
+        TEXT status
+    }
+    allergy {
+        INTEGER allergy_id PK
+        INTEGER user_id FK
+        TEXT allergen
+        TEXT reaction "nullable"
+        TEXT severity "nullable"
+        TEXT recorded_date "nullable"
+    }
+    vital_sign {
+        INTEGER vital_id PK
+        INTEGER user_id FK
+        TEXT measured_at
+        TEXT vital_type
+        REAL value_numeric "nullable"
+        TEXT value_text "nullable"
+        TEXT unit "nullable"
+        TEXT source "nullable"
+    }
+    individual_user ||--o{ reservation : "user_id (cascade)"
+    organization |o--o{ reservation : "organization_id"
+    reservation ||--o{ reservation_participant : "reservation_id (cascade)"
+    individual_user |o--o{ reservation_participant : "user_id"
+    organization |o--o{ doctor : "organization_id"
+    individual_user ||--o{ user_doctor_relationship : "user_id (cascade)"
+    doctor ||--o{ user_doctor_relationship : "doctor_id"
+    individual_user ||--o{ doctor_visit : "user_id (cascade)"
+    doctor ||--o{ doctor_visit : "doctor_id"
+    reservation |o--o{ doctor_visit : "reservation_id"
+    individual_user ||--o{ health_condition : "user_id (cascade)"
+    individual_user ||--o{ user_medication : "user_id (cascade)"
+    medication ||--o{ user_medication : "medication_id"
+    doctor |o--o{ user_medication : "prescribing_doctor_id"
+    individual_user ||--o{ allergy : "user_id (cascade)"
+    individual_user ||--o{ vital_sign : "user_id (cascade)"
+</pre></div>
+    </section>
+    <section id="fhir" class="domain">
+      <header>
+        <h2>FHIR Records</h2>
+        <span class="count">3 tables</span>
+      </header>
+      <p class="note">Raw FHIR resources from providers. fhir_resource_link points at local rows by table name and id, so it has no foreign key.</p>
+      <p class="ext">Plain boxes are tables from other sections: <code>individual_user</code>, <code>organization</code>.</p>
+      <div class="diagram"><pre class="mermaid">
+erDiagram
+    fhir_resource_type {
+        INTEGER fhir_resource_type_id PK
+        TEXT resource_type UK
+    }
+    fhir_resource {
+        INTEGER fhir_resource_id PK
+        INTEGER user_id FK
+        INTEGER fhir_resource_type_id FK
+        INTEGER source_organization_id FK "nullable"
+        TEXT fhir_id "nullable"
+        TEXT version_id "nullable"
+        TEXT last_updated "nullable"
+        TEXT resource_json
+    }
+    fhir_resource_link {
+        INTEGER fhir_resource_link_id PK
+        INTEGER fhir_resource_id FK
+        TEXT local_table_name
+        INTEGER local_record_id
+        TEXT link_type
+    }
+    individual_user ||--o{ fhir_resource : "user_id (cascade)"
+    fhir_resource_type ||--o{ fhir_resource : "fhir_resource_type_id"
+    organization |o--o{ fhir_resource : "source_organization_id"
+    fhir_resource ||--o{ fhir_resource_link : "fhir_resource_id (cascade)"
+</pre></div>
+    </section>
+    <section id="insurance" class="domain">
+      <header>
+        <h2>Insurance</h2>
+        <span class="count">11 tables</span>
+      </header>
+      <p class="note">Providers, plans, policies, members, coverage, premiums, claims and documents. Premiums link to banking and QBO; claims link to doctors and FHIR.</p>
+      <p class="ext">Plain boxes are tables from other sections: <code>banking_transaction</code>, <code>doctor</code>, <code>fhir_resource</code>, <code>individual_user</code>, <code>organization</code>, <code>qbo_transaction</code>.</p>
+      <div class="diagram"><pre class="mermaid">
+erDiagram
+    insurance_provider {
+        INTEGER insurance_provider_id PK
+        INTEGER organization_id FK "nullable"
+        TEXT provider_name
+        TEXT provider_type
+        TEXT naic_number "nullable"
+        TEXT phone "nullable"
+        TEXT website "nullable"
+    }
+    insurance_policy_type {
+        INTEGER insurance_policy_type_id PK
+        TEXT policy_type_name UK
+        TEXT policy_type_description "nullable"
+    }
+    insurance_plan {
+        INTEGER insurance_plan_id PK
+        INTEGER insurance_provider_id FK
+        INTEGER insurance_policy_type_id FK
+        TEXT plan_name
+        TEXT plan_code "nullable"
+        TEXT network_type "nullable"
+        TEXT metal_level "nullable"
+    }
+    insurance_policy {
+        INTEGER insurance_policy_id PK
+        INTEGER user_id FK
+        INTEGER insurance_plan_id FK
+        TEXT policy_number
+        TEXT group_number "nullable"
+        TEXT policy_status
+        TEXT coverage_start_date
+        TEXT coverage_end_date "nullable"
+        INTEGER primary_insured_user_id FK "nullable"
+        INTEGER payer_organization_id FK "nullable"
+    }
+    insurance_member {
+        INTEGER insurance_member_id PK
+        INTEGER insurance_policy_id FK
+        INTEGER user_id FK "nullable"
+        TEXT member_name "nullable"
+        TEXT member_id_number "nullable"
+        TEXT relationship_to_primary "nullable"
+        TEXT effective_from "nullable"
+        TEXT effective_to "nullable"
+    }
+    insurance_coverage_category {
+        INTEGER insurance_coverage_category_id PK
+        TEXT category_name UK
+        TEXT category_description "nullable"
+    }
+    insurance_policy_coverage {
+        INTEGER insurance_policy_coverage_id PK
+        INTEGER insurance_policy_id FK
+        INTEGER insurance_coverage_category_id FK
+        TEXT coverage_name
+        REAL coverage_limit_amount "nullable"
+        REAL deductible_amount "nullable"
+        REAL copay_amount "nullable"
+        REAL coinsurance_percent "nullable"
+        REAL out_of_pocket_max_amount "nullable"
+        TEXT currency_code
+        TEXT notes "nullable"
+    }
+    insurance_premium {
+        INTEGER insurance_premium_id PK
+        INTEGER insurance_policy_id FK
+        TEXT billing_period_start
+        TEXT billing_period_end
+        REAL premium_amount
+        TEXT currency_code
+        TEXT payment_due_date "nullable"
+        TEXT payment_status
+        INTEGER bank_transaction_id FK "nullable"
+        INTEGER qbo_transaction_id FK "nullable"
+    }
+    insurance_claim {
+        INTEGER insurance_claim_id PK
+        INTEGER insurance_policy_id FK
+        INTEGER insurance_member_id FK "nullable"
+        TEXT claim_number
+        TEXT claim_type
+        TEXT service_date "nullable"
+        TEXT filed_date "nullable"
+        TEXT claim_status
+        INTEGER provider_organization_id FK "nullable"
+        INTEGER doctor_id FK "nullable"
+        REAL billed_amount "nullable"
+        REAL allowed_amount "nullable"
+        REAL paid_amount "nullable"
+        REAL patient_responsibility_amount "nullable"
+        TEXT currency_code
+        INTEGER fhir_resource_id FK "nullable"
+    }
+    insurance_claim_line {
+        INTEGER insurance_claim_line_id PK
+        INTEGER insurance_claim_id FK
+        INTEGER line_number
+        TEXT service_code "nullable"
+        TEXT service_description "nullable"
+        REAL quantity "nullable"
+        REAL billed_amount "nullable"
+        REAL allowed_amount "nullable"
+        REAL paid_amount "nullable"
+        REAL patient_responsibility_amount "nullable"
+    }
+    insurance_document {
+        INTEGER insurance_document_id PK
+        INTEGER insurance_policy_id FK "nullable"
+        INTEGER insurance_claim_id FK "nullable"
+        TEXT document_type
+        TEXT document_title
+        TEXT source_uri "nullable"
+        TEXT imported_at
+    }
+    organization |o--o{ insurance_provider : "organization_id"
+    insurance_provider ||--o{ insurance_plan : "insurance_provider_id"
+    insurance_policy_type ||--o{ insurance_plan : "insurance_policy_type_id"
+    individual_user ||--o{ insurance_policy : "user_id (cascade)"
+    insurance_plan ||--o{ insurance_policy : "insurance_plan_id"
+    individual_user |o--o{ insurance_policy : "primary_insured_user_id"
+    organization |o--o{ insurance_policy : "payer_organization_id"
+    insurance_policy ||--o{ insurance_member : "insurance_policy_id (cascade)"
+    individual_user |o--o{ insurance_member : "user_id"
+    insurance_policy ||--o{ insurance_policy_coverage : "insurance_policy_id (cascade)"
+    insurance_coverage_category ||--o{ insurance_policy_coverage : "insurance_coverage_category_id"
+    insurance_policy ||--o{ insurance_premium : "insurance_policy_id (cascade)"
+    banking_transaction |o--o{ insurance_premium : "bank_transaction_id"
+    qbo_transaction |o--o{ insurance_premium : "qbo_transaction_id"
+    insurance_policy ||--o{ insurance_claim : "insurance_policy_id (cascade)"
+    insurance_member |o--o{ insurance_claim : "insurance_member_id"
+    organization |o--o{ insurance_claim : "provider_organization_id"
+    doctor |o--o{ insurance_claim : "doctor_id"
+    fhir_resource |o--o{ insurance_claim : "fhir_resource_id"
+    insurance_claim ||--o{ insurance_claim_line : "insurance_claim_id (cascade)"
+    insurance_policy |o--o{ insurance_document : "insurance_policy_id (cascade)"
+    insurance_claim |o--o{ insurance_document : "insurance_claim_id (cascade)"
+</pre></div>
+    </section>
+    <section id="legacy" class="domain">
+      <header>
+        <h2>Legacy</h2>
+        <span class="count">1 table</span>
+      </header>
+      <p class="note">The original check-in summary table from version 1. It has no relationships.</p>
+      
+      <div class="diagram"><pre class="mermaid">
+erDiagram
+    checkin_ai_summaries {
+        TEXT id PK
+        INTEGER created_at
+        TEXT summary_text
+        TEXT patient_name "nullable"
+        TEXT clinic_name "nullable"
+        TEXT appointment_type "nullable"
+        TEXT reason_for_visit "nullable"
+        TEXT device_label "nullable"
+    }
+</pre></div>
+    </section>
+
+  <footer>Enum and boolean columns are restricted by CHECK triggers (see <code>schema_v5.sql</code>). Source: <code>app/schemas/Ã¢â‚¬Â¦/AppDatabase/5.json</code>.</footer>
+</div>
+
+<script src="mermaid.min.js"></script>
+<script>
+  var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  mermaid.initialize({ startOnLoad: true, theme: dark ? 'dark' : 'default', er: { useMaxWidth: false } });
+</script>
