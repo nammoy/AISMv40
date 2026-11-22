@@ -27,7 +27,7 @@
             </intent-filter>
         </activity>
         <service
-            android:name=".data.AppMessagingService"
+            android:name=".tier2_vault.data.AppMessagingService"
             android:exported="false">
             <intent-filter>
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />

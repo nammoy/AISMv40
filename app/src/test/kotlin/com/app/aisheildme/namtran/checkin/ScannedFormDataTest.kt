@@ -1,6 +1,6 @@
 package com.app.aisheildme.namtran.checkin
 
-import com.app.aisheildme.namtran.domain.model.ScannedFormData
+import com.app.aisheildme.namtran.tier2_vault.domain.model.ScannedFormData
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
