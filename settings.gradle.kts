@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "AiShieldMe"
+rootProject.name = "AISMv3"
 include(":app")

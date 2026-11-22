@@ -9,6 +9,7 @@
     <application
         android:name=".AiShieldMeApp"
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
@@ -27,7 +28,7 @@
             </intent-filter>
         </activity>
         <service
-            android:name=".data.AppMessagingService"
+            android:name=".tier2_vault.data.AppMessagingService"
             android:exported="false">
             <intent-filter>
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />

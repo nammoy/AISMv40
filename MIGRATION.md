@@ -144,4 +144,5 @@ from the Firebase console (project `ai-sheildme-dev`).
 
 Note: `minSdk 26` is required by AICore/Gemini Nano, and the debug build has
 **no** `applicationIdSuffix` because `google-services.json` registers only
-`com.app.aisheildme.bytrix`.
+`com.app.aisheildme.namtran` (renamed from `com.app.aisheildme.bytrix`; register it in Firebase and replace
+`app/google-services.json`).

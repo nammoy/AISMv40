@@ -1,9 +1,9 @@
 package com.app.aisheildme.namtran.checkin
 
-import com.app.aisheildme.namtran.domain.model.CheckInForm
-import com.app.aisheildme.namtran.domain.model.LabResult
-import com.app.aisheildme.namtran.domain.model.MedicationEntry
-import com.app.aisheildme.namtran.domain.model.PatientProfilePayload
+import com.app.aisheildme.namtran.tier2_vault.domain.model.CheckInForm
+import com.app.aisheildme.namtran.tier2_vault.domain.model.LabResult
+import com.app.aisheildme.namtran.tier2_vault.domain.model.MedicationEntry
+import com.app.aisheildme.namtran.tier2_vault.domain.model.PatientProfilePayload
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue

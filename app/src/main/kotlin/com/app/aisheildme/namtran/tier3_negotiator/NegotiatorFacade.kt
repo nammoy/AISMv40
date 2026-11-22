@@ -1,0 +1,51 @@
+package com.app.aisheildme.namtran.tier3_negotiator
+
+import kotlinx.coroutines.flow.Flow
+
+/**
+ * Tier 1 → Tier 3 contract. Screens talk to the AI Negotiator only through this interface.
+ * Phase 0 defines the contract; the orchestrator implements it in Phase 1.
+ */
+interface NegotiatorFacade {
+    /** Starts a task from what the user typed or said; emits until the task ends. */
+    fun submit(input: UserInput): Flow<TaskUpdate>
+
+    /** Answers a question or approval a running task is waiting for. */
+    suspend fun respond(taskId: String, answer: UserAnswer)
+
+    /** All tasks, newest first, for the task list screen. */
+    fun tasks(): Flow<List<TaskSummary>>
+}
+
+data class UserInput(val text: String)
+
+enum class TaskState { RUNNING, WAITING_FOR_USER, COMPLETED, FAILED, CANCELLED }
+
+data class TaskSummary(val taskId: String, val title: String, val state: TaskState, val updatedAtEpochMs: Long)
+
+/** What the approval sheet shows before anything leaves the device. */
+data class ApprovalRequest(
+    val recipient: String,
+    val purpose: String,
+    /** Data category codes that will be shared (see `DataCategory.code`). */
+    val categories: List<String>,
+    /** Policy decision behind the request, e.g. "MINIMIZE: diagnosis withheld". */
+    val policyNote: String,
+)
+
+sealed interface TaskUpdate {
+    val taskId: String
+
+    data class Progress(override val taskId: String, val message: String) : TaskUpdate
+    data class NeedsAnswer(override val taskId: String, val question: String) : TaskUpdate
+    data class NeedsApproval(override val taskId: String, val request: ApprovalRequest) : TaskUpdate
+    data class Completed(override val taskId: String, val answer: String, val provenance: String) : TaskUpdate
+    data class Failed(override val taskId: String, val reason: String) : TaskUpdate
+}
+
+sealed interface UserAnswer {
+    data class Text(val text: String) : UserAnswer
+    data object Approve : UserAnswer
+    data object Reject : UserAnswer
+    data object Cancel : UserAnswer
+}

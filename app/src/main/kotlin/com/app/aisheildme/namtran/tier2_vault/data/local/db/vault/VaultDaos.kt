@@ -1,0 +1,366 @@
+package com.app.aisheildme.namtran.tier2_vault.data.local.db.vault
+
+import androidx.room.Dao
+import androidx.room.Delete
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Transaction
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+
+// =========================================================
+// CORE
+// =========================================================
+
+@Dao
+interface CoreDao {
+    @Insert suspend fun insertUser(user: IndividualUserEntity): Long
+    @Update suspend fun updateUser(user: IndividualUserEntity)
+    @Query("SELECT * FROM individual_user WHERE user_id = :userId")
+    suspend fun userById(userId: Long): IndividualUserEntity?
+    @Query("SELECT * FROM individual_user WHERE external_user_uuid = :externalId")
+    suspend fun userByExternalId(externalId: String): IndividualUserEntity?
+    @Query("DELETE FROM individual_user WHERE user_id = :userId")
+    suspend fun deleteUser(userId: Long)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertContact(contact: UserContactMethodEntity): Long
+    @Query("SELECT * FROM user_contact_method WHERE user_id = :userId ORDER BY is_primary DESC")
+    suspend fun contacts(userId: Long): List<UserContactMethodEntity>
+
+    @Insert suspend fun insertAddress(address: UserAddressEntity): Long
+    @Query("SELECT * FROM user_address WHERE user_id = :userId ORDER BY is_primary DESC")
+    suspend fun addresses(userId: Long): List<UserAddressEntity>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertOrganization(org: OrganizationEntity): Long
+    @Query(
+        "SELECT * FROM organization WHERE organization_name = :name AND organization_type = :type",
+    )
+    suspend fun organization(name: String, type: OrganizationType): OrganizationEntity?
+
+    /** Natural-key upsert: organization is unique on (name, type). */
+    @Transaction
+    suspend fun organizationId(name: String, type: OrganizationType): Long =
+        organization(name, type)?.organization_id
+            ?: insertOrganization(OrganizationEntity(organization_name = name, organization_type = type))
+
+    @Insert suspend fun insertVendorConnection(connection: VendorConnectionEntity): Long
+    @Insert suspend fun insertConsentRule(rule: ConsentRuleEntity): Long
+    @Query("SELECT * FROM consent_rule WHERE user_id = :userId AND domain_name = :domain")
+    suspend fun consentRules(userId: Long, domain: VaultDomain): List<ConsentRuleEntity>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertDomainLink(link: UserDomainRecordLinkEntity): Long
+    @Query("SELECT * FROM user_domain_record_link WHERE user_id = :userId AND domain_name = :domain")
+    suspend fun domainLinks(userId: Long, domain: VaultDomain): List<UserDomainRecordLinkEntity>
+
+    @Insert suspend fun insertAiRequest(log: AiRequestLogEntity): Long
+    @Query("SELECT * FROM ai_request_log WHERE user_id = :userId ORDER BY created_at DESC")
+    suspend fun aiRequests(userId: Long): List<AiRequestLogEntity>
+}
+
+// =========================================================
+// RESERVATION / DOCTOR / PERSONAL HEALTH / FHIR
+// =========================================================
+
+@Dao
+interface ClinicalDao {
+    @Insert suspend fun insertReservation(r: ReservationEntity): Long
+    @Insert suspend fun insertParticipant(p: ReservationParticipantEntity): Long
+    @Query("SELECT * FROM reservation WHERE user_id = :userId ORDER BY start_time DESC")
+    suspend fun reservations(userId: Long): List<ReservationEntity>
+
+    @Insert suspend fun insertDoctor(d: DoctorEntity): Long
+    @Insert suspend fun insertDoctorRelationship(r: UserDoctorRelationshipEntity): Long
+    @Insert suspend fun insertVisit(v: DoctorVisitEntity): Long
+    @Query("SELECT * FROM doctor_visit WHERE user_id = :userId ORDER BY visit_date DESC")
+    suspend fun visits(userId: Long): List<DoctorVisitEntity>
+
+    @Insert suspend fun insertCondition(c: HealthConditionEntity): Long
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertMedication(m: MedicationEntity): Long
+    @Insert suspend fun insertUserMedication(m: UserMedicationEntity): Long
+    @Insert suspend fun insertAllergy(a: AllergyEntity): Long
+    @Insert suspend fun insertVital(v: VitalSignEntity): Long
+    @Query(
+        "SELECT * FROM vital_sign WHERE user_id = :userId AND vital_type = :type ORDER BY measured_at DESC",
+    )
+    suspend fun vitals(userId: Long, type: VitalType): List<VitalSignEntity>
+
+    @Query("SELECT fhir_resource_type_id FROM fhir_resource_type WHERE resource_type = :type")
+    suspend fun fhirTypeId(type: String): Long?
+    @Insert suspend fun insertFhirResource(r: FhirResourceEntity): Long
+    @Insert suspend fun insertFhirLink(l: FhirResourceLinkEntity): Long
+}
+
+// =========================================================
+// PURCHASE / RETAIL / BANKING
+// =========================================================
+
+/** A purchase line with the number of units already returned (for the Retail detail view). */
+data class PurchaseLineWithReturns(
+    val purchase_line_id: Long,
+    val item_description: String,
+    val quantity: Double,
+    val unit_price: Double,
+    val line_total: Double,
+    val quantity_returned: Double,
+)
+
+@Dao
+interface CommerceDao {
+    @Insert suspend fun insertPurchase(p: PurchaseOrderEntity): Long
+    @Insert suspend fun insertProduct(p: ProductCatalogEntity): Long
+    @Insert suspend fun insertLine(l: PurchaseLineItemEntity): Long
+    @Query("SELECT * FROM purchase_order WHERE user_id = :userId ORDER BY purchase_date DESC")
+    suspend fun purchases(userId: Long): List<PurchaseOrderEntity>
+    @Query(
+        """SELECT li.purchase_line_id, li.item_description, li.quantity, li.unit_price, li.line_total,
+                  COALESCE(SUM(r.quantity_returned), 0) AS quantity_returned
+           FROM purchase_line_item li
+           LEFT JOIN retail_return r ON r.purchase_line_id = li.purchase_line_id
+           WHERE li.purchase_id = :purchaseId
+           GROUP BY li.purchase_line_id
+           ORDER BY li.purchase_line_id""",
+    )
+    suspend fun linesWithReturns(purchaseId: Long): List<PurchaseLineWithReturns>
+
+    @Insert suspend fun insertRetailProfile(p: RetailProfileEntity): Long
+    @Insert suspend fun insertRetailPreference(p: RetailPreferenceEntity): Long
+    @Insert suspend fun insertReturn(r: RetailReturnEntity): Long
+
+    @Insert suspend fun insertBankAccount(a: BankAccountEntity): Long
+    @Insert suspend fun insertBankTransaction(t: BankingTransactionEntity): Long
+    @Query(
+        """SELECT * FROM banking_transaction
+           WHERE bank_account_id = :accountId AND transaction_date BETWEEN :from AND :to
+           ORDER BY transaction_date DESC""",
+    )
+    suspend fun transactions(accountId: Long, from: String, to: String): List<BankingTransactionEntity>
+    @Query("SELECT COALESCE(SUM(amount), 0) FROM banking_transaction WHERE bank_account_id = :accountId")
+    suspend fun balance(accountId: Long): Double
+}
+
+// =========================================================
+// QUICKBOOKS ONLINE / CREDIT KARMA
+// =========================================================
+
+@Dao
+interface FinanceDao {
+    @Insert suspend fun insertQboCompany(c: QboCompanyEntity): Long
+    @Insert suspend fun insertQboAccount(a: QboAccountEntity): Long
+    @Insert suspend fun insertQboCustomer(c: QboCustomerEntity): Long
+    @Insert suspend fun insertQboVendor(v: QboVendorEntity): Long
+    @Insert suspend fun insertQboTransaction(t: QboTransactionEntity): Long
+    @Insert suspend fun insertQboLine(l: QboTransactionLineEntity): Long
+    @Query("SELECT * FROM qbo_transaction WHERE qbo_company_id = :companyId ORDER BY transaction_date DESC")
+    suspend fun qboTransactions(companyId: Long): List<QboTransactionEntity>
+
+    @Insert suspend fun insertCreditProfile(p: CreditKarmaProfileEntity): Long
+    @Query("SELECT credit_bureau_id FROM credit_bureau WHERE bureau_name = :name")
+    suspend fun bureauId(name: CreditBureauName): Long?
+    @Query("SELECT * FROM credit_score_model ORDER BY credit_score_model_id")
+    suspend fun scoreModels(): List<CreditScoreModelEntity>
+    @Query("SELECT credit_account_type_id FROM credit_account_type WHERE account_type_name = :name")
+    suspend fun accountTypeId(name: CreditAccountTypeName): Long?
+    @Query("SELECT * FROM credit_factor ORDER BY credit_factor_id")
+    suspend fun factors(): List<CreditFactorEntity>
+    @Insert suspend fun insertScore(s: CreditScoreHistoryEntity): Long
+    @Insert suspend fun insertSnapshot(s: CreditReportSnapshotEntity): Long
+    @Insert suspend fun insertReportAccount(a: CreditReportAccountEntity): Long
+    @Insert suspend fun insertInquiry(i: CreditInquiryEntity): Long
+    @Insert suspend fun insertFactorResult(r: CreditScoreFactorResultEntity): Long
+    @Insert suspend fun insertRecommendation(r: CreditRecommendationEntity): Long
+    @Query(
+        """SELECT * FROM credit_score_history WHERE credit_karma_profile_id = :profileId
+           ORDER BY score_date DESC LIMIT 1""",
+    )
+    suspend fun latestScore(profileId: Long): CreditScoreHistoryEntity?
+}
+
+// =========================================================
+// INSURANCE
+// =========================================================
+
+/** One row per policy for the Insurance list screen (policy + plan + provider + type). */
+data class InsurancePolicySummary(
+    val insurance_policy_id: Long,
+    val policy_number: String,
+    val group_number: String?,
+    val policy_status: PolicyStatus,
+    val coverage_start_date: String,
+    val coverage_end_date: String?,
+    val plan_name: String,
+    val network_type: NetworkType?,
+    val provider_name: String,
+    val provider_phone: String?,
+    val policy_type_name: String,
+    val claim_count: Int,
+)
+
+/** A policy coverage row joined with its category name. */
+data class InsuranceCoverageRow(
+    val insurance_policy_coverage_id: Long,
+    val category_name: String,
+    val coverage_name: String,
+    val coverage_limit_amount: Double?,
+    val deductible_amount: Double?,
+    val copay_amount: Double?,
+    val coinsurance_percent: Double?,
+    val out_of_pocket_max_amount: Double?,
+    val currency_code: String,
+)
+
+@Dao
+interface InsuranceDao {
+
+    // ---- reference data
+    @Query("SELECT * FROM insurance_policy_type ORDER BY insurance_policy_type_id")
+    suspend fun policyTypes(): List<InsurancePolicyTypeEntity>
+    @Query("SELECT * FROM insurance_coverage_category ORDER BY insurance_coverage_category_id")
+    suspend fun coverageCategories(): List<InsuranceCoverageCategoryEntity>
+    @Query("SELECT insurance_policy_type_id FROM insurance_policy_type WHERE policy_type_name = :name")
+    suspend fun policyTypeId(name: String): Long?
+
+    // ---- provider / plan (natural-key lookups so re-entering the same carrier does not duplicate)
+    @Insert suspend fun insertProvider(p: InsuranceProviderEntity): Long
+    @Query(
+        """SELECT insurance_provider_id FROM insurance_provider
+           WHERE provider_name = :name AND provider_type = :type
+             AND ((naic_number IS NULL AND :naic IS NULL) OR naic_number = :naic)""",
+    )
+    suspend fun providerId(name: String, type: InsuranceProviderType, naic: String?): Long?
+
+    @Insert suspend fun insertPlan(p: InsurancePlanEntity): Long
+    @Query(
+        """SELECT insurance_plan_id FROM insurance_plan
+           WHERE insurance_provider_id = :providerId AND plan_name = :planName
+             AND ((plan_code IS NULL AND :planCode IS NULL) OR plan_code = :planCode)""",
+    )
+    suspend fun planId(providerId: Long, planName: String, planCode: String?): Long?
+
+    // ---- policy
+    @Insert suspend fun insertPolicy(p: InsurancePolicyEntity): Long
+    @Update suspend fun updatePolicy(p: InsurancePolicyEntity)
+    @Query("DELETE FROM insurance_policy WHERE insurance_policy_id = :policyId")
+    suspend fun deletePolicy(policyId: Long)
+    @Query("SELECT * FROM insurance_policy WHERE insurance_policy_id = :policyId")
+    suspend fun policy(policyId: Long): InsurancePolicyEntity?
+
+    @Query(
+        """SELECT p.insurance_policy_id, p.policy_number, p.group_number, p.policy_status,
+                  p.coverage_start_date, p.coverage_end_date,
+                  pl.plan_name, pl.network_type,
+                  pr.provider_name, pr.phone AS provider_phone,
+                  t.policy_type_name,
+                  (SELECT COUNT(*) FROM insurance_claim c
+                    WHERE c.insurance_policy_id = p.insurance_policy_id) AS claim_count
+           FROM insurance_policy p
+           JOIN insurance_plan pl ON pl.insurance_plan_id = p.insurance_plan_id
+           JOIN insurance_provider pr ON pr.insurance_provider_id = pl.insurance_provider_id
+           JOIN insurance_policy_type t ON t.insurance_policy_type_id = pl.insurance_policy_type_id
+           WHERE p.user_id = :userId
+           ORDER BY CASE p.policy_status WHEN 'ACTIVE' THEN 0 ELSE 1 END, p.coverage_start_date DESC""",
+    )
+    fun observePolicies(userId: Long): Flow<List<InsurancePolicySummary>>
+
+    @Query(
+        """SELECT p.insurance_policy_id, p.policy_number, p.group_number, p.policy_status,
+                  p.coverage_start_date, p.coverage_end_date,
+                  pl.plan_name, pl.network_type,
+                  pr.provider_name, pr.phone AS provider_phone,
+                  t.policy_type_name,
+                  (SELECT COUNT(*) FROM insurance_claim c
+                    WHERE c.insurance_policy_id = p.insurance_policy_id) AS claim_count
+           FROM insurance_policy p
+           JOIN insurance_plan pl ON pl.insurance_plan_id = p.insurance_plan_id
+           JOIN insurance_provider pr ON pr.insurance_provider_id = pl.insurance_provider_id
+           JOIN insurance_policy_type t ON t.insurance_policy_type_id = pl.insurance_policy_type_id
+           WHERE p.insurance_policy_id = :policyId""",
+    )
+    fun observePolicySummary(policyId: Long): Flow<InsurancePolicySummary?>
+
+    // ---- members
+    @Insert suspend fun insertMember(m: InsuranceMemberEntity): Long
+    @Query("SELECT * FROM insurance_member WHERE insurance_policy_id = :policyId ORDER BY insurance_member_id")
+    fun observeMembers(policyId: Long): Flow<List<InsuranceMemberEntity>>
+
+    // ---- coverage
+    @Insert suspend fun insertCoverage(c: InsurancePolicyCoverageEntity): Long
+    @Query(
+        """SELECT pc.insurance_policy_coverage_id, cc.category_name, pc.coverage_name,
+                  pc.coverage_limit_amount, pc.deductible_amount, pc.copay_amount,
+                  pc.coinsurance_percent, pc.out_of_pocket_max_amount, pc.currency_code
+           FROM insurance_policy_coverage pc
+           JOIN insurance_coverage_category cc
+             ON cc.insurance_coverage_category_id = pc.insurance_coverage_category_id
+           WHERE pc.insurance_policy_id = :policyId
+           ORDER BY cc.insurance_coverage_category_id, pc.coverage_name""",
+    )
+    fun observeCoverage(policyId: Long): Flow<List<InsuranceCoverageRow>>
+    @Query("DELETE FROM insurance_policy_coverage WHERE insurance_policy_coverage_id = :id")
+    suspend fun deleteCoverage(id: Long)
+
+    // ---- premiums
+    @Insert suspend fun insertPremium(p: InsurancePremiumEntity): Long
+    @Update suspend fun updatePremium(p: InsurancePremiumEntity)
+    @Query(
+        "SELECT * FROM insurance_premium WHERE insurance_policy_id = :policyId ORDER BY billing_period_start DESC",
+    )
+    fun observePremiums(policyId: Long): Flow<List<InsurancePremiumEntity>>
+    @Query("DELETE FROM insurance_premium WHERE insurance_premium_id = :id")
+    suspend fun deletePremium(id: Long)
+
+    // ---- claims
+    @Insert suspend fun insertClaim(c: InsuranceClaimEntity): Long
+    @Update suspend fun updateClaim(c: InsuranceClaimEntity)
+    @Query("SELECT * FROM insurance_claim WHERE insurance_policy_id = :policyId ORDER BY service_date DESC")
+    fun observeClaims(policyId: Long): Flow<List<InsuranceClaimEntity>>
+    @Query("DELETE FROM insurance_claim WHERE insurance_claim_id = :id")
+    suspend fun deleteClaim(id: Long)
+    @Insert suspend fun insertClaimLine(l: InsuranceClaimLineEntity): Long
+    @Query("SELECT * FROM insurance_claim_line WHERE insurance_claim_id = :claimId ORDER BY line_number")
+    suspend fun claimLines(claimId: Long): List<InsuranceClaimLineEntity>
+
+    // ---- documents
+    @Insert suspend fun insertDocument(d: InsuranceDocumentEntity): Long
+    @Delete suspend fun deleteDocument(d: InsuranceDocumentEntity)
+    @Query("SELECT * FROM insurance_document WHERE insurance_policy_id = :policyId ORDER BY imported_at DESC")
+    fun observeDocuments(policyId: Long): Flow<List<InsuranceDocumentEntity>>
+
+    /** Provider + plan are resolved by natural key, then the policy is inserted, atomically. */
+    @Transaction
+    suspend fun createPolicy(
+        userId: Long,
+        provider: InsuranceProviderEntity,
+        planName: String,
+        planCode: String?,
+        policyTypeId: Long,
+        networkType: NetworkType?,
+        policy: (planId: Long) -> InsurancePolicyEntity,
+    ): Long {
+        val providerId = providerId(provider.provider_name, provider.provider_type, provider.naic_number)
+            ?: insertProvider(provider)
+        val planId = planId(providerId, planName, planCode)
+            ?: insertPlan(
+                InsurancePlanEntity(
+                    insurance_provider_id = providerId,
+                    insurance_policy_type_id = policyTypeId,
+                    plan_name = planName,
+                    plan_code = planCode,
+                    network_type = networkType,
+                ),
+            )
+        val policyId = insertPolicy(policy(planId).copy(user_id = userId, insurance_plan_id = planId))
+        insertMember(
+            InsuranceMemberEntity(
+                insurance_policy_id = policyId,
+                user_id = userId,
+                relationship_to_primary = MemberRelationship.SELF,
+            ),
+        )
+        return policyId
+    }
+}

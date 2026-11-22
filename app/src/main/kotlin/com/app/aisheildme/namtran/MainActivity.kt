@@ -10,8 +10,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.fragment.app.FragmentActivity
-import com.app.aisheildme.namtran.core.designsystem.AiShieldMeTheme
-import com.app.aisheildme.namtran.navigation.AppNavHost
+import com.app.aisheildme.namtran.tier1_ui.designsystem.AiShieldMeTheme
+import com.app.aisheildme.namtran.tier1_ui.navigation.AppNavHost
 import com.app.aisheildme.namtran.core.common.DetailHandoff
 import com.app.aisheildme.namtran.core.util.FileOpener
 import dagger.hilt.android.AndroidEntryPoint

@@ -1,0 +1,323 @@
+# AISMv3: Four-Tier Architecture and Development Phases
+
+AISMv3 is the target design for AI-ShieldMe: a **personal AI agent that lives on the phone**. It
+keeps the user's records in an on-device vault and deals with healthcare, banking, retail and
+insurance vendors for the user. It runs on **Gemini Nano**. Personal data stays on the device
+unless the user's consent rules allow sharing it, and every decision is logged.
+
+This repository (AISMv3, formerly the AISMv21 rewrite) delivers AISMv3. Tiers 1 and 2 are complete. Tiers 3
+and 4 will be built in the phases described in section 6.
+
+| | |
+|---|---|
+| Repository | `https://github.com/nammoy/AISMv3`, local `D:\AISMv3`, package `com.app.aisheildme.namtran` |
+| Platform | Android, Kotlin, Jetpack Compose, Hilt, Room on SQLite, min API 26 |
+| On-device model | Gemini Nano through ML Kit GenAI Prompt API (`com.google.mlkit:genai-prompt`) |
+| Industries | Healthcare, Banking, Retail, Insurance |
+
+---
+
+## 1. Design principles
+
+1. **On-device first.** All reasoning (intent detection, planning, summarizing, drafting) runs on
+   Gemini Nano. Personal data is never sent to a cloud LLM.
+2. **The vault is the single source of truth.** Agents read and write personal data only through
+   Tier 2 and never hold their own copy.
+3. **Policy before action.** Before any data leaves the device, the policy engine decides one of
+   `APPROVE`, `DENY`, `ASK_USER`, `MASK` or `MINIMIZE` (the existing `AiDecision` enum). The LLM
+   suggests and the policy engine decides. The model can never override a rule.
+4. **Human in the loop for anything outward-facing.** The user confirms sending, paying, booking,
+   cancelling, filing and disputing. Read-only questions answered from the vault need no
+   confirmation.
+5. **Full audit.** Every AI request and decision goes to `ai_request_log`. Every vendor exchange is
+   stored as a request or transaction record.
+6. **Strict tier boundaries.** Each tier talks only to the tier below it through an interface. UI
+   never calls a vendor, and vendors never call the LLM.
+7. **Graceful degradation.** If Gemini Nano is missing or still downloading (`OnDeviceAiStatus`),
+   the app still works: rule-based routing and manual forms replace the AI path.
+
+---
+
+## 2. The four tiers
+
+```
+┌──────────────────────────────────────────────────────────────────────┐
+│ Tier 1 · UI                         tier1_ui                         │
+│ Compose screens, ViewModels, agent chat / task screens, approvals    │
+└───────────────▲───────────────────────────────┬──────────────────────┘
+                │ StateFlow (results, prompts)   │ NegotiatorFacade
+┌───────────────┴───────────────────────────────▼──────────────────────┐
+│ Tier 3 · AI Negotiator              tier3_negotiator                 │
+│ Orchestrator → Intent router → Industry agents → Workflows           │
+│ Policy engine · Gemini Nano runtime · Short-term task memory         │
+└──────┬──────────────────────────────────────────────┬────────────────┘
+       │ VaultGateway (consent-checked)               │ VendorGateway
+┌──────▼───────────────────────────┐   ┌──────────────▼────────────────┐
+│ Tier 2 · Secure Data Vault       │◄──│ Tier 4 · Vendor Interaction   │
+│ tier2_vault                      │   │ tier4_vendor                  │
+│ Room/SQLite 3NF (57 tables),     │   │ Verification, connectors,     │
+│ repositories, consent, audit,    │   │ OCR ingestion,                │
+│ vault lock, encryption           │   │ requests / transactions       │
+└──────────────────────────────────┘   └───────────────┬───────────────┘
+                                                       │ HTTPS / FHIR / OAuth
+                                               External vendors
+```
+
+The layout is not a strict stack. Tier 3 coordinates both Tier 2 and Tier 4. Tier 4 writes
+verified vendor data into Tier 2 through the vault's repositories, and it never calls Tier 3.
+
+### Tier 1: UI (complete)
+
+| Item | Detail |
+|---|---|
+| Today | `feature/*` (home, dashboard, vault, documents, folders, checkin, healthcare, banking, retail, insurance, profile and others), `navigation/`, `core/designsystem` |
+| Role | Compose screens and ViewModels. Shows vault data and the 2×2 industry grid, and runs check-in with the on-device AI summary |
+| Added for AISMv3 | Agent conversation screen, task list (running, waiting for you, done), **approval sheet** (shows exactly what will be shared, with whom, and the policy decision), and per-vendor connection screens |
+
+### Tier 2: Secure Data Vault (complete)
+
+| Item | Detail |
+|---|---|
+| Today | `data/local/db` (Room `AppDatabase` v5, 57 3NF tables, 5 DAOs), `data/repository/*`, `data/local/VaultLock`, `SessionStore` |
+| Tables that Tiers 3 and 4 depend on | `consent_rule` (per domain and data category: `allow_share`, `minimum_required_only`, effective dates), `vendor_connection` (organization, `ConnectionType`, `ConsentStatus`), `ai_request_log` (domain, requested data, `AiDecision`, reason), `user_domain_record_link`, `organization` |
+| Role | Encrypted storage, repositories, consent and audit storage, vault lock |
+| Added for AISMv3 | `VaultGateway`: one consent-aware interface for Tier 3. It returns data already masked or minimized according to the policy decision. |
+
+> **Gap found while writing this document.** The Room database is **not encrypted at rest**: no
+> SQLCipher or `SupportFactory` is configured. `VaultLock` is a time-based unlock flag only.
+> Tier 2 is described as an "Encrypted Room DB", so encryption is scheduled in Phase 0.
+
+### Tier 3: AI Negotiator (`tier3_negotiator`), to be built
+
+The agent layer. It understands what the user wants, plans the steps, checks policy, uses the
+vault and vendors as tools, and reports back.
+
+| Component | Responsibility |
+|---|---|
+| **Orchestrator** | Entry point (`NegotiatorFacade`). Owns a task's lifecycle: receive, route, plan, act, wait for the user, complete or fail. Persists task state so a task survives process death. |
+| **Intent router** | Maps a user message or an event (new document, vendor reply) to `(industry, intent, slots)`. Two stages: a fast keyword/rule classifier, then Gemini Nano with a constrained JSON prompt when the rules are unsure. |
+| **Industry agents** | One per industry: `HealthcareAgent`, `BankingAgent`, `RetailAgent`, `InsuranceAgent`. Each declares its intents, the vault data it may read, the Tier 4 actions it may request, and its prompt templates. |
+| **Policy engine** | Deterministic Kotlin rather than an LLM. Inputs: `consent_rule`, `vendor_connection.consent_status`, the data categories requested, and the destination organization. Output: an `AiDecision` plus the reason. Every decision is written to `ai_request_log`. |
+| **Workflows** | Multi-step playbooks as state machines, for example: book a doctor visit, dispute a bank charge, return an item, file an insurance claim. Steps are tool calls (vault read, vendor request, ask user), and the LLM fills in content. |
+| **LLM runtime** | Wraps the existing `OnDeviceAi`: prompt templates, token budgeting, JSON output validation and retry, plus a rule-based fallback when the model is unavailable. |
+| **Task memory** | The working context of a running task: slots, intermediate results, conversation turns. Long-term facts stay in the vault. |
+
+**The four industry agents**
+
+| Agent | Example intents | Vault data used | Vendor actions (Tier 4) |
+|---|---|---|---|
+| Healthcare | Book or reschedule a visit, summarize a visit, medication reminders, share records with a new doctor | `doctor`, `doctor_visit`, `reservation`, `user_medication`, `allergy`, `vital_sign`, `fhir_resource` | FHIR patient read/import, appointment request, records-share package |
+| Banking | Explain a charge, flag unusual spending, dispute a transaction, credit-score check | `bank_account`, `banking_transaction`, credit tables, QBO tables | Aggregator sync, dispute submission, statement fetch |
+| Retail | Track an order, start a return, compare prices on past purchases, warranty lookup | `purchase_order`, `purchase_line_item`, `retail_return`, `retail_preference` | Order status, return/RMA request, receipt OCR |
+| Insurance | Explain coverage, check whether a visit is covered, file or track a claim, renewal reminder | the 11 insurance tables (policies, coverage, claims) | Claim submission, claim status, eligibility check |
+
+**Working with Gemini Nano's limits**
+
+- **Small context window.** Prompts carry only the minimum data the policy allows, as short
+  structured snippets rather than whole records. Long histories are summarized first.
+- **No native tool calling.** Agents ask for a fixed JSON shape (`{"intent":…, "slots":{…}}`, or
+  `{"action":…, "args":{…}}`). Kotlin validates the output against a schema and retries once with
+  the validation error. If the retry fails, the task falls back to a form.
+- **The model is not always available.** Only some devices support it, and it may need to
+  download. Check `OnDeviceAi.status()` before starting an AI task, and show progress through the
+  existing `downloadProgress`.
+- **Latency.** Run on `Dispatchers.Default`, keep one model call per step, and stream partial
+  output to the UI where it helps.
+- **Determinism where it matters.** Use low temperature for routing and extraction, and higher
+  only for drafting text the user will read.
+
+### Tier 4: Vendor Interaction (`tier4_vendor`), to be built
+
+Everything that touches the outside world. It doesn't reason: it executes requests that Tier 3
+has approved and verifies what comes back.
+
+| Component | Responsibility |
+|---|---|
+| **Verification** | Vendor identity and trust: validate the organization against an allow-list or registry, check TLS and pinning, check OAuth issuer and scopes, and check the integrity of responses (signatures where available, schema validation). Results are stored on `organization` / `vendor_connection`. |
+| **Connectors** | One `VendorConnector` interface with one implementation per `ConnectionType`: `FHIR`, `BANKING`, `QBO`, `CREDIT_KARMA`, `RETAIL`, `INSURANCE`, `API`, `MANUAL`, `OCR`. Each declares its capabilities, for example `fetchRecords`, `submitClaim` and `requestAppointment`. |
+| **OCR ingestion** | Builds on the existing `DocumentScanner` (ML Kit document scanner and text recognition). Pipeline: scan, OCR, Gemini Nano field extraction into a typed draft, user review, then saved to the vault. Covers receipts, insurance cards, EOBs, lab reports and statements. |
+| **Requests / transactions** | Every outbound action is a `VendorRequest` with status `DRAFT → APPROVED → SENT → ACKNOWLEDGED → COMPLETED / FAILED`, stored with an outbox so it survives offline use and restarts (WorkManager). Responses become `VendorTransaction` records linked through `user_domain_record_link`. Requests are idempotent and retries back off. |
+| **Credential store** | OAuth tokens and API keys in Android Keystore-backed storage, never in Room as plain text. |
+
+---
+
+## 3. End-to-end flow
+
+Example: *"Is my physical therapy visit next week covered?"*
+
+1. **Tier 1.** The chat screen calls `NegotiatorFacade.submit(text)`.
+2. **Tier 3 router.** The rules don't match confidently, so Gemini Nano returns
+   `{industry: INSURANCE, intent: CHECK_COVERAGE, slots: {service: "physical therapy", date: "next week"}}`.
+3. **Tier 3 InsuranceAgent.** Plans the steps: find the upcoming reservation, find the active
+   policy, check eligibility with the insurer.
+4. **Tier 3 → Tier 2.** `VaultGateway` reads the reservation and policy (a local read, no sharing,
+   so `APPROVE`).
+5. **Policy engine.** Sending the member ID and procedure to the insurer is checked against
+   `consent_rule` for `INSURANCE`. Because `minimum_required_only = 1`, the decision is
+   `MINIMIZE`: the member ID and CPT category are shared, the diagnosis is not. The decision is
+   logged to `ai_request_log`.
+6. **Tier 1 approval sheet.** Shows exactly what will be sent and to whom. The user taps Approve.
+7. **Tier 4.** Verifies the insurer connection. The `INSURANCE` connector sends the eligibility
+   request through the outbox, validates the response, and stores it as a transaction.
+8. **Tier 3.** Gemini Nano writes a plain-language answer from the structured response.
+9. **Tier 1.** Shows the answer with its provenance ("Processed on-device · source: <insurer>,
+   <date>").
+
+---
+
+## 4. Interfaces between tiers
+
+```kotlin
+// Tier 1 → Tier 3
+interface NegotiatorFacade {
+    fun submit(input: UserInput): Flow<TaskUpdate>        // progress, questions, results
+    suspend fun respond(taskId: String, answer: UserAnswer)  // approvals, slot answers
+    fun tasks(): Flow<List<TaskSummary>>
+}
+
+// Tier 3 → Tier 2
+interface VaultGateway {
+    suspend fun <T> read(query: VaultQuery<T>, purpose: Purpose): PolicyResult<T>
+    suspend fun write(change: VaultChange, source: Provenance)
+    suspend fun log(decision: AiRequestLogEntity)
+}
+
+// Tier 3 → Tier 4
+interface VendorGateway {
+    suspend fun capabilities(connectionId: Long): Set<VendorCapability>
+    suspend fun enqueue(request: VendorRequest): RequestId   // only APPROVED requests
+    fun observe(id: RequestId): Flow<VendorRequestStatus>
+}
+```
+
+---
+
+## 5. Package layout
+
+```
+com.app.aisheildme.namtran
+├── tier1_ui/                 (today: feature/, navigation/, core/designsystem)
+├── tier2_vault/              (today: data/, domain/, di/)
+├── tier3_negotiator/
+│   ├── orchestrator/         NegotiatorFacade, TaskEngine, TaskStore
+│   ├── router/               RuleRouter, NanoRouter, IntentSchema
+│   ├── agents/
+│   │   ├── healthcare/  banking/  retail/  insurance/
+│   │   └── IndustryAgent.kt
+│   ├── policy/               PolicyEngine, DataCategory, Purpose
+│   ├── workflow/             Workflow DSL, state machine, built-in playbooks
+│   ├── llm/                  NanoRuntime (wraps OnDeviceAi), PromptTemplates, JsonGuard
+│   └── memory/               TaskContext
+└── tier4_vendor/
+    ├── verification/         VendorVerifier, TrustStore
+    ├── connectors/           VendorConnector + fhir/ banking/ qbo/ retail/ insurance/ manual/
+    ├── ocr/                  ScanPipeline, ExtractionPrompts (uses DocumentScanner)
+    ├── requests/             VendorRequest, Outbox, SyncWorker, VendorTransaction
+    └── credentials/          KeystoreCredentialStore
+```
+
+Tiers 1 and 2 will be renamed to `tier1_ui` and `tier2_vault` in Phase 0 (approved). The move
+touches about 155 Kotlin files: feature 57, data 53, core 30, domain 9, navigation 4, di 2.
+
+---
+
+## 6. Suggested development phases
+
+Each phase ends with something working on a real device and with tests. Later phases build on
+earlier ones without rework.
+
+### Phase 0: Foundation (prerequisite, short)
+
+- Rename packages to `tier1_ui` / `tier2_vault` (mechanical move, no behavior change).
+- **Encrypt the vault at rest**: SQLCipher with a key in Android Keystore, plus a migration that
+  converts the existing `checkin_history.db` in place.
+- Add `VaultGateway`, and the empty `NegotiatorFacade` / `VendorGateway` interfaces.
+- Write down the data-category taxonomy that `consent_rule.data_category` will use.
+
+**Exit:** all existing tests pass, the database file is unreadable without the key, and the app
+behaves exactly as before.
+
+**Status (branch `feature/phase0-foundation`):** code complete. 102 unit tests pass, and debug
+and release (R8) builds succeed.
+
+| Item | Where |
+|---|---|
+| Package rename | `tier1_ui/` (feature, navigation, designsystem), `tier2_vault/` (data, domain, di). `core/common` and `core/util` stay shared. |
+| Encryption | `tier2_vault/data/local/db/crypto/`: `KeystoreVaultKeyProvider` (random 256-bit passphrase wrapped by a Keystore AES-GCM key, stored in `noBackupFilesDir`), `EncryptedVaultOpenHelperFactory` (SQLCipher 4.6.1, with a one-time `sqlcipher_export` of the plaintext database, verified before it is swapped in), and `VaultFileMigration` (crash-safe swap and recovery). `data_extraction_rules.xml` keeps app data out of backup and device transfer. |
+| `VaultGateway` | `tier2_vault/gateway/`: `activeConsent()` (rules in force, by effective dates, newest first), `recordDecision()` and `decisions()` for `ai_request_log`. Consent-filtered record reads come in Phase 1 with the policy engine. |
+| Data categories | `tier2_vault/gateway/DataCategory.kt`: 26 categories with fixed codes, a sensitivity level and the domains each applies to. Unknown codes count as no consent. |
+| Tier 3 / Tier 4 contracts | `tier3_negotiator/NegotiatorFacade.kt`, `tier4_vendor/VendorGateway.kt` (interfaces only, nothing bound yet) |
+| Still to verify | The plaintext → encrypted upgrade on a real device that has existing data. SQLCipher needs its native library, so the JVM tests can't cover it. |
+
+### Phase 1: Tier 3 core, read-only assistant
+
+- Orchestrator and task store, rule router plus Gemini Nano router, `JsonGuard`.
+- **Policy engine** on `consent_rule`, with every decision logged to `ai_request_log`.
+- Agent chat screen in Tier 1.
+- One agent end to end (**Healthcare** recommended, since its vault data is the richest), limited
+  to questions answered from the vault: "When is my next appointment?", "What medications am I
+  on?"
+- Fallback when Nano is unavailable.
+
+**Exit:** routing accuracy ≥ 90% on a fixed test set of user phrases, every answer has an audit
+row, and nothing leaves the device.
+
+### Phase 2: All four agents and local workflows
+
+- Banking, Retail and Insurance agents (read-only Q&A plus local actions).
+- Workflow engine with ask-user steps and the **approval sheet**.
+- Local workflows: medication reminder set-up, spending summary, return-window alerts, coverage
+  explainer from the stored policy.
+- OCR ingestion v1 (part of Tier 4, but local only): scan a receipt, insurance card or lab report,
+  extract the fields with Nano, have the user confirm, and save to the vault.
+
+**Exit:** each industry has at least 3 working intents and 1 multi-step workflow, and OCR
+extraction is reviewed by the user before anything is saved.
+
+### Phase 3: Tier 4 foundation, first live connector
+
+- `VendorConnector` SPI, verification, Keystore credential store, request outbox with WorkManager.
+- `vendor_connection` consent flow in the UI (connect, grant, revoke).
+- First live connector: **FHIR** (patient-access APIs, read-only import into `fhir_resource` and
+  the clinical tables). It's a standard API with sandbox servers available.
+- Policy decisions now gate outbound data (`MASK` / `MINIMIZE` applied to payloads).
+
+**Exit:** connect a FHIR sandbox, import records, revoke consent, and confirm that no further
+calls are made. Every request and response is stored and verified.
+
+### Phase 4: Negotiation, outbound actions across industries
+
+- Connectors for banking (an aggregator), insurance (eligibility and claims), retail (order and
+  return APIs where available, with OCR/manual fallback), and QBO.
+- Outbound workflows: book an appointment, dispute a charge, start a return, file and track a
+  claim, each with the full flow (draft → policy → approval → send → verify → store → report).
+- Vendor replies arrive as events that resume waiting tasks.
+- Hardening: evaluation suites per agent, a prompt-injection test set for vendor and OCR text
+  (that text is treated as data, never as instructions), performance on low-end supported
+  devices, and a privacy review.
+
+**Exit:** at least one outbound workflow per industry works against a sandbox or test vendor,
+with user approval on every send and a complete audit trail.
+
+### Phase summary
+
+| Phase | Tier 3 | Tier 4 | Tier 1 / 2 changes |
+|---|---|---|---|
+| 0 | Interfaces only | Interfaces only | Rename packages, encrypt the DB, `VaultGateway` |
+| 1 | Orchestrator, router, policy, Healthcare Q&A | none | Chat screen |
+| 2 | All 4 agents, workflow engine | OCR ingestion (local) | Approval sheet, scan review |
+| 3 | Policy gates outbound data | SPI, verification, outbox, FHIR | Connections and consent screens |
+| 4 | Negotiation workflows, event resume | Banking, insurance, retail and QBO connectors | Task tracking |
+
+---
+
+## 7. Risks and mitigations
+
+| Risk | Mitigation |
+|---|---|
+| Gemini Nano is not available on many devices | Rule router and form fallbacks from Phase 1. AI is an enhancement, not a requirement. |
+| Small model makes routing or extraction mistakes | Constrained JSON plus schema validation, rules first, user confirmation of extracted fields |
+| Prompt injection through vendor responses or OCR text | Text from outside is passed to the model as quoted data. Tool calls come only from the user's turn. The policy engine is independent of the model. |
+| Vendor APIs need partnerships | Start with open standards (FHIR) and sandboxes, keep `MANUAL` / `OCR` connectors as fallbacks |
+| Regulatory exposure (HIPAA, GLBA, PCI, state insurance rules) | Data stays on the device, consent is minimal and specific, audit is complete, and the user approves every disclosure. Legal review before Phase 4 goes live. |
+| Database encryption migration fails on existing installs | Migration tests with the v5 database, a backup before converting, verification on real devices |

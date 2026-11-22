@@ -28,7 +28,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.app.aisheildme.bytrix"
+        applicationId = "com.app.aisheildme.namtran"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
@@ -120,6 +120,7 @@ dependencies {
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)
     ksp(libs.room.compiler)
+    implementation(libs.sqlcipher.android)
 
     implementation(libs.mlkit.genai.prompt)
     implementation(libs.mlkit.document.scanner)
