@@ -74,6 +74,8 @@ object VaultSchemaExtras {
         check<ClaimType>("insurance_claim", "claim_type"),
         check<ClaimStatus>("insurance_claim", "claim_status"),
         check<InsuranceDocumentType>("insurance_document", "document_type"),
+        // AI Negotiator
+        check<NegotiatorTaskStatus>("negotiator_task", "status"),
     )
 
     /** Rules that span columns. insurance_document must belong to a policy or a claim. */

@@ -1,0 +1,51 @@
+package com.app.aisheildme.namtran.tier3_negotiator.policy
+
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.AiRequestDomain
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.AiRequestLogEntity
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.VaultDomain
+import com.app.aisheildme.namtran.tier2_vault.gateway.VaultGateway
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * The only way Tier 3 gets a policy decision. It reads the consent in force, asks the
+ * [PolicyEngine], and writes the decision to `ai_request_log` before returning it, so there is no
+ * decision without an audit row.
+ */
+@Singleton
+class PolicyGate @Inject constructor(
+    private val vault: VaultGateway,
+    private val engine: PolicyEngine,
+) {
+
+    suspend fun check(request: PolicyRequest): PolicyDecision {
+        val consent = request.domain
+            ?.takeIf { request.purpose == Purpose.SHARE_WITH_VENDOR }
+            ?.let { vault.activeConsent(request.userId, it) }
+            .orEmpty()
+        val decision = engine.decide(request, consent)
+        vault.recordDecision(auditEntry(request, decision))
+        return decision
+    }
+
+    private fun auditEntry(request: PolicyRequest, decision: PolicyDecision) = AiRequestLogEntity(
+        user_id = request.userId,
+        organization_id = request.destination?.organizationId,
+        request_domain = request.domain.toAiRequestDomain(),
+        requested_data = request.categories.map { it.code }.sorted().joinToString(",").ifEmpty { NO_DATA },
+        ai_decision = decision.decision,
+        decision_reason = buildString {
+            request.taskId?.let { append("task=").append(it).append(' ') }
+            append(request.purpose.name).append(": ").append(decision.reason)
+        },
+    )
+
+    companion object {
+        /** `requested_data` value when a request reads no vault data. */
+        const val NO_DATA = "none"
+    }
+}
+
+/** Audit domain for a vault domain; a request with no domain is GENERAL. */
+fun VaultDomain?.toAiRequestDomain(): AiRequestDomain =
+    this?.let { AiRequestDomain.valueOf(it.name) } ?: AiRequestDomain.GENERAL

@@ -272,6 +272,19 @@ row, and nothing leaves the device.
 | 4 | 1.3 Healthcare agent | `IndustryAgent`, `HealthcareAgent`, consent-filtered `VaultGateway` reads; next appointment, medications, allergies, doctors; provenance on every answer. |
 | 5 | 1.4 Chat screen and exit | Agent chat screen in Tier 1; on-device run against the exit criteria. |
 
+**Week 1 status (branch `feature/on-device`):** done. 163 unit tests pass (61 new), and debug and
+release (R8) builds succeed.
+
+| Item | Where |
+|---|---|
+| Task storage | `negotiator_task` table, DB v7 (auto-migration 6 → 7, `status` CHECK trigger): `tier2_vault/data/local/db/vault/NegotiatorEntities.kt`; `TaskVault` beside `VaultGateway` in `tier2_vault/gateway/` |
+| Orchestrator core | `tier3_negotiator/orchestrator/`: `TaskStore`, `TaskEngine` (state machine, per-task lock, restart recovery), `Orchestrator` (implements `NegotiatorFacade`), `TaskHandler` / `StepResult` / `HandlerRegistry` with `UnsupportedRequestHandler`; `memory/TaskContext` |
+| Gate core | `tier3_negotiator/policy/`: `Purpose`, `PolicyRequest`, `Destination`, `PolicyDecision`, `PolicyEngine` (outbound turned off in Phase 1), `PolicyGate` (every decision written to `ai_request_log`) |
+| Router placeholder | `tier3_negotiator/router/`: `Route`, `Industry`, `IntentRouter`, `StubRouter` (replaced in week 2) |
+| Wiring | `tier3_negotiator/di/NegotiatorModule.kt` |
+| Contract change | `TaskUpdate.Cancelled` and `TaskUpdate.isFinal` added |
+| Guarantee | Every answer passes through `PolicyGate` before it is shown, so it always has an audit row; an answer the gate denies is never shown. |
+
 ### Phase 2: All four agents and local workflows
 
 - Banking, Retail and Insurance agents (read-only Q&A plus local actions).

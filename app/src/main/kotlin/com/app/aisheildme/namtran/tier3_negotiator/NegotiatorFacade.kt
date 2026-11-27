@@ -4,7 +4,7 @@ import kotlinx.coroutines.flow.Flow
 
 /**
  * Tier 1 → Tier 3 contract. Screens talk to the AI Negotiator only through this interface.
- * Phase 0 defines the contract; the orchestrator implements it in Phase 1.
+ * Implemented by `orchestrator.Orchestrator`.
  */
 interface NegotiatorFacade {
     /** Starts a task from what the user typed or said; emits until the task ends. */
@@ -41,7 +41,12 @@ sealed interface TaskUpdate {
     data class NeedsApproval(override val taskId: String, val request: ApprovalRequest) : TaskUpdate
     data class Completed(override val taskId: String, val answer: String, val provenance: String) : TaskUpdate
     data class Failed(override val taskId: String, val reason: String) : TaskUpdate
+    data class Cancelled(override val taskId: String) : TaskUpdate
 }
+
+/** True for the last update a task emits. */
+val TaskUpdate.isFinal: Boolean
+    get() = this is TaskUpdate.Completed || this is TaskUpdate.Failed || this is TaskUpdate.Cancelled
 
 sealed interface UserAnswer {
     data class Text(val text: String) : UserAnswer

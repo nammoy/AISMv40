@@ -9,6 +9,7 @@ import com.app.aisheildme.namtran.tier2_vault.data.local.db.crypto.KeystoreVault
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.crypto.VaultKeyProvider
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.CoreDao
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.InsuranceDao
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.NegotiatorTaskDao
 import com.app.aisheildme.namtran.tier2_vault.data.remote.api.DocumentApi
 import com.app.aisheildme.namtran.tier2_vault.data.remote.api.MiscApi
 import com.app.aisheildme.namtran.tier2_vault.data.remote.api.NotificationApi
@@ -81,4 +82,7 @@ object DataModule {
 
     @Provides
     fun provideInsuranceDao(db: AppDatabase): InsuranceDao = db.insuranceDao()
+
+    @Provides
+    fun provideNegotiatorTaskDao(db: AppDatabase): NegotiatorTaskDao = db.negotiatorTaskDao()
 }
