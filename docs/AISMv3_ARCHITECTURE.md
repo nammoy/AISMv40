@@ -5,8 +5,9 @@ keeps the user's records in an on-device vault and deals with healthcare, bankin
 insurance vendors for the user. It runs on **Gemini Nano**. Personal data stays on the device
 unless the user's consent rules allow sharing it, and every decision is logged.
 
-This repository (AISMv3, formerly the AISMv21 rewrite) delivers AISMv3. Tiers 1 and 2 are complete. Tiers 3
-and 4 will be built in the phases described in section 6.
+This repository (AISMv3, formerly the AISMv21 rewrite) delivers AISMv3. Tiers 1 and 2 are complete. Tier 3
+is being built in Phase 1, and Tier 4 follows in later phases (section 6). Current status:
+[`ARCHITECTURE.md`](../ARCHITECTURE.md).
 
 | | |
 |---|---|
