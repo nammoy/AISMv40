@@ -118,7 +118,6 @@ You can also copy the debug APK to a phone and install it directly (allow
   are unavailable; the rest of the app works normally.
 - **Push notifications** need Google Play services — use a real phone or a
   "Google Play" emulator image.
-- The app talks to the backend at `https://aishield.facevitals.ai/`.
 
 ---
 
