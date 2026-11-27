@@ -262,6 +262,16 @@ and release (R8) builds succeed.
 **Exit:** routing accuracy ≥ 90% on a fixed test set of user phrases, every answer has an audit
 row, and nothing leaves the device.
 
+**Weekly plan**
+
+| Week | Step | Work |
+|---|---|---|
+| 1 | 1.0 Orchestrator core + gate core | Task model and `TaskContext`; `TaskStore` (encrypted `negotiator_task` table, DB v7); `TaskEngine` state machine; `Orchestrator` implementing `NegotiatorFacade` with a stub router; restart recovery. `Purpose`, `PolicyRequest`, deterministic `PolicyEngine` (local read → APPROVE, no consent → DENY, `minimum_required_only` → MINIMIZE, any destination → DENY in Phase 1); `PolicyGate` that logs every decision to `ai_request_log`; Hilt bindings; tests. |
+| 2 | 1.1 Router | `IntentSchema`, `RuleRouter` with confidence, a fixed test set of ~100 phrases and an accuracy test. |
+| 3 | 1.2 LLM runtime | `NanoRuntime` (wraps `OnDeviceAi`), `PromptTemplates`, `JsonGuard` (schema check, one retry), `NanoRouter` used only when rules are unsure, fallback when Nano is unavailable. |
+| 4 | 1.3 Healthcare agent | `IndustryAgent`, `HealthcareAgent`, consent-filtered `VaultGateway` reads; next appointment, medications, allergies, doctors; provenance on every answer. |
+| 5 | 1.4 Chat screen and exit | Agent chat screen in Tier 1; on-device run against the exit criteria. |
+
 ### Phase 2: All four agents and local workflows
 
 - Banking, Retail and Insurance agents (read-only Q&A plus local actions).
