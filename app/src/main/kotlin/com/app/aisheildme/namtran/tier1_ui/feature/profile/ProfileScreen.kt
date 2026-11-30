@@ -60,6 +60,8 @@ fun ProfileScreen(
     onAvailability: () -> Unit,
     onCheckInHistory: () -> Unit,
     onLoggedOut: () -> Unit,
+    /** Debug builds pass this to show the Agent Lab row; release builds pass null. */
+    onAgentLab: (() -> Unit)? = null,
     viewModel: ProfileViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -211,6 +213,13 @@ fun ProfileScreen(
                 SettingsRow(title = "Check-in History", onClick = onCheckInHistory)
                 HorizontalDivider(color = AppColors.LightBorder)
                 SettingsRow(title = "Privacy Policy", onClick = onPrivacyPolicy)
+            }
+
+            if (onAgentLab != null) {
+                Spacer(Modifier.height(16.dp))
+                SettingsGroup {
+                    SettingsRow(title = "Agent Lab", subtitle = "Debug: test the Tier 3 router", onClick = onAgentLab)
+                }
             }
 
             Spacer(Modifier.height(24.dp))

@@ -9,6 +9,8 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.app.aisheildme.namtran.BuildConfig
+import com.app.aisheildme.namtran.tier1_ui.feature.agentlab.AgentLabScreen
 import com.app.aisheildme.namtran.tier1_ui.feature.auth.basicinfo.BasicInfoScreen
 import com.app.aisheildme.namtran.tier1_ui.feature.auth.login.LoginScreen
 import com.app.aisheildme.namtran.tier1_ui.feature.auth.onboarding.OnboardingScreen
@@ -61,6 +63,12 @@ fun AppNavHost(
     }
 
     NavHost(navController = navController, startDestination = SplashRoute) {
+
+        if (BuildConfig.DEBUG) {
+            composable<AgentLabRoute> {
+                AgentLabScreen(onBack = navController::popBackStack)
+            }
+        }
 
         composable<SplashRoute> {
             SplashScreen(
@@ -178,6 +186,11 @@ fun AppNavHost(
                 onAvailability = { navController.navigate(AvailabilityRoute) },
                 onCheckInHistory = { navController.navigate(CheckInHistoryRoute) },
                 onLoggedOut = { navController.navigateAndClear(LoginRoute) },
+                onAgentLab = if (BuildConfig.DEBUG) {
+                    { navController.navigate(AgentLabRoute) }
+                } else {
+                    null
+                },
             )
 
             VaultGateDialog(

@@ -120,3 +120,7 @@ data object CheckInPreviewRoute : Destination
 
 @Serializable
 data object CheckInReportRoute : Destination
+
+/** Debug builds only: the Tier 3 test bench. */
+@Serializable
+data object AgentLabRoute : Destination

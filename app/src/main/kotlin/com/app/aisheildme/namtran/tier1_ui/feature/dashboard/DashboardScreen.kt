@@ -57,6 +57,7 @@ fun DashboardScreen(
     onAvailability: () -> Unit,
     onCheckInHistory: () -> Unit,
     onLoggedOut: () -> Unit,
+    onAgentLab: (() -> Unit)? = null,
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
 
@@ -77,6 +78,7 @@ fun DashboardScreen(
                 onAvailability = onAvailability,
                 onCheckInHistory = onCheckInHistory,
                 onLoggedOut = onLoggedOut,
+                onAgentLab = onAgentLab,
             )
         }
 
