@@ -13,7 +13,7 @@ end-to-end flow, risks and every phase in detail) is in
 | | |
 |---|---|
 | Owner | Nam Tran, all rights reserved (see [`LICENSE`](LICENSE)) |
-| Repository | `github.com/nammoy/AISMv30` (private), branch `feature/on-device` |
+| Repository | `github.com/nammoy/AISMv30` (private), branch `main` |
 | Package | `com.app.aisheildme.namtran` |
 | Platform | Android, Kotlin, Jetpack Compose, Hilt, Room + SQLCipher, min API 26 |
 | On-device model | Gemini Nano through the ML Kit GenAI Prompt API |
@@ -46,7 +46,7 @@ end-to-end flow, risks and every phase in detail) is in
 |---|---|---|---|
 | 1 · UI | `tier1_ui` | Compose screens and ViewModels | Done (agent chat screen in Phase 1, week 5) |
 | 2 · Secure Data Vault | `tier2_vault` | Encrypted Room/SQLCipher DB (v7), repositories, `VaultGateway`, `TaskVault`, data categories, local accounts | Done |
-| 3 · AI Negotiator | `tier3_negotiator` | Orchestrator, policy engine and gate, router, agents, workflows, Gemini Nano runtime | In progress (Phase 1, week 1 done) |
+| 3 · AI Negotiator | `tier3_negotiator` | Orchestrator, policy engine and gate, router, agents, workflows, Gemini Nano runtime | In progress (Phase 1, weeks 1–2 done) |
 | 4 · Vendor Interaction | `tier4_vendor` | Verification, connectors, OCR, outbound requests | Interface only |
 
 **Rules every tier follows**
@@ -66,7 +66,7 @@ end-to-end flow, risks and every phase in detail) is in
 | Phase | Scope | Status |
 |---|---|---|
 | 0 | Foundation: package rename, encrypted vault, `VaultGateway`, data categories, Tier 3/4 interfaces | ✅ Done |
-| 1 | Tier 3 core: a read-only Healthcare assistant | 🔄 In progress (week 1 of 5 done) |
+| 1 | Tier 3 core: a read-only Healthcare assistant | 🔄 In progress (weeks 1–2 of 5 done) |
 | 2 | All four agents, workflow engine, approval sheet, on-device OCR | ⏳ Not started |
 | 3 | Tier 4 foundation: connector SPI, verification, outbox, first FHIR connector | ⏳ Not started |
 | 4 | Outbound negotiation workflows across all four industries | ⏳ Not started |
@@ -76,7 +76,7 @@ end-to-end flow, risks and every phase in detail) is in
 | Week | Step | Status |
 |---|---|---|
 | 1 | Orchestrator core + policy gate core | ✅ Done (commit `12a66dc`) |
-| 2 | Router: `IntentSchema`, `RuleRouter`, ~100-phrase accuracy test set | 🔄 In review (`feature/tier3-rule-router`) |
+| 2 | Router: `IntentSchema`, `RuleRouter`, ~100-phrase accuracy test set | ✅ Done (commit `fd13e75`) |
 | 3 | LLM runtime: `NanoRuntime`, `JsonGuard`, `NanoRouter`, fallback when Nano is unavailable | ⏳ |
 | 4 | Healthcare agent: appointments, medications, allergies, doctors | ⏳ |
 | 5 | Agent chat screen and on-device exit check | ⏳ |
@@ -109,6 +109,21 @@ nothing leaves the device.
 - `PolicyEngine` (deterministic; outbound sharing turned off in Phase 1) and `PolicyGate`, which
   logs every decision. Every answer passes the gate before it is shown.
 - 163 unit tests pass; debug and release builds succeed.
+
+**Phase 1, week 2: rule router**
+- `IntentSchema`: 19 intents across the four industries, with two slots (`time_range`,
+  `doctor_name`) and a read-only flag for each intent.
+- `RuleRouter`: deterministic routing with a confidence score and slot extraction; Hilt binds it in
+  place of the week 1 stub.
+- A fixed set of 104 labeled phrases covering every intent, and an accuracy test that holds the
+  router to the Phase 1 bar of 90% or better.
+- 183 unit tests pass (2026-11-30).
+
+**Agent Lab (debug builds only)**
+- Profile → Agent Lab: type or pick a sentence and see the route (industry, intent, confidence,
+  slots, schema check), the orchestrator's updates, and the newest `ai_request_log` rows.
+- Only added to the navigation when `BuildConfig.DEBUG` is true. Verified on a Pixel 10 Pro XL
+  after a clean install, together with on-device sign-up and sign-in.
 
 ---
 

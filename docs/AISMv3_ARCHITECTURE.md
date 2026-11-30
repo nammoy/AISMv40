@@ -286,6 +286,15 @@ release (R8) builds succeed.
 | Contract change | `TaskUpdate.Cancelled` and `TaskUpdate.isFinal` added |
 | Guarantee | Every answer passes through `PolicyGate` before it is shown, so it always has an audit row; an answer the gate denies is never shown. |
 
+**Week 2 status:** done (commit `fd13e75`). 183 unit tests pass, including the accuracy test.
+
+| Item | Where |
+|---|---|
+| Intent schema | `tier3_negotiator/router/IntentSchema.kt`: 19 intents (6 healthcare, 5 banking, 4 retail, 4 insurance), slots `time_range` and `doctor_name`, a `readOnly` flag per intent, and `isValid()` for checking any router's output |
+| Rule router | `tier3_negotiator/router/RuleRouter.kt`: keyword and pattern rules with a confidence score and slot extraction; bound in `NegotiatorModule` in place of `StubRouter` |
+| Accuracy test | `RouterPhraseSet` (104 labeled phrases, every intent covered) and `RouterAccuracyTest` (fails below 90%) |
+| Device test bench | Debug-only Agent Lab (Profile → Agent Lab, `tier1_ui/feature/agentlab/`): shows each route, the orchestrator's updates and the newest audit rows. Verified on a Pixel 10 Pro XL. |
+
 ### Phase 2: All four agents and local workflows
 
 - Banking, Retail and Insurance agents (read-only Q&A plus local actions).
