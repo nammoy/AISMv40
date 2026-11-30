@@ -46,7 +46,7 @@ end-to-end flow, risks and every phase in detail) is in
 |---|---|---|---|
 | 1 · UI | `tier1_ui` | Compose screens and ViewModels | Done (agent chat screen in Phase 1, week 5) |
 | 2 · Secure Data Vault | `tier2_vault` | Encrypted Room/SQLCipher DB (v7), repositories, `VaultGateway`, `TaskVault`, data categories, local accounts | Done |
-| 3 · AI Negotiator | `tier3_negotiator` | Orchestrator, policy engine and gate, router, agents, workflows, Gemini Nano runtime | In progress (Phase 1, weeks 1–2 done) |
+| 3 · AI Negotiator | `tier3_negotiator` | Orchestrator, policy engine and gate, router, agents, workflows, Gemini Nano runtime | In progress (Phase 1, weeks 1–3 done) |
 | 4 · Vendor Interaction | `tier4_vendor` | Verification, connectors, OCR, outbound requests | Interface only |
 
 **Rules every tier follows**
@@ -66,7 +66,7 @@ end-to-end flow, risks and every phase in detail) is in
 | Phase | Scope | Status |
 |---|---|---|
 | 0 | Foundation: package rename, encrypted vault, `VaultGateway`, data categories, Tier 3/4 interfaces | ✅ Done |
-| 1 | Tier 3 core: a read-only Healthcare assistant | 🔄 In progress (weeks 1–2 of 5 done) |
+| 1 | Tier 3 core: a read-only Healthcare assistant | 🔄 In progress (weeks 1–3 of 5 done) |
 | 2 | All four agents, workflow engine, approval sheet, on-device OCR | ⏳ Not started |
 | 3 | Tier 4 foundation: connector SPI, verification, outbox, first FHIR connector | ⏳ Not started |
 | 4 | Outbound negotiation workflows across all four industries | ⏳ Not started |
@@ -77,7 +77,7 @@ end-to-end flow, risks and every phase in detail) is in
 |---|---|---|
 | 1 | Orchestrator core + policy gate core | ✅ Done (commit `12a66dc`) |
 | 2 | Router: `IntentSchema`, `RuleRouter`, ~100-phrase accuracy test set | ✅ Done (commit `fd13e75`) |
-| 3 | LLM runtime: `NanoRuntime`, `JsonGuard`, `NanoRouter`, fallback when Nano is unavailable | ⏳ |
+| 3 | LLM runtime: `NanoRuntime`, `JsonGuard`, `NanoRouter`, fallback when Nano is unavailable | ✅ Done (commit `e7eb611`) |
 | 4 | Healthcare agent: appointments, medications, allergies, doctors | ⏳ |
 | 5 | Agent chat screen and on-device exit check | ⏳ |
 
@@ -124,6 +124,19 @@ nothing leaves the device.
   slots, schema check), the orchestrator's updates, and the newest `ai_request_log` rows.
 - Only added to the navigation when `BuildConfig.DEBUG` is true. Verified on a Pixel 10 Pro XL
   after a clean install, together with on-device sign-up and sign-in.
+
+**Phase 1, week 3: Gemini Nano router**
+- `HybridRouter` is now the app's router: the rules answer first, and Gemini Nano is asked only
+  when the rules are below 70% confident. If Nano is not ready, too slow or gives an invalid reply,
+  the rules' answer stands, so routing works with or without the model.
+- `NanoRuntime` (timeout, no download in the middle of a question), `PromptTemplates` (the user's
+  text is fenced as data; no vault data), `JsonGuard` (every reply checked against the intent
+  schema; the industry always comes from the intent), `NanoRouter` (one retry).
+- Measured on a Pixel 10 Pro XL: fixed phrase set 104/104; 11 hard phrases the rules can't handle
+  went from 3/11 (rules alone) to 10/11; about 0.75 s per question Nano decides.
+- Gemini Nano only answers while the app is on screen (AICore blocks background use). Any later
+  background work must use the rules or wait for the app to be opened.
+- Agent Lab shows who decided each route and the model's status, with a Download button.
 
 ---
 

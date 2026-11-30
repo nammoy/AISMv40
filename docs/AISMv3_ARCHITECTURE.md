@@ -295,6 +295,18 @@ release (R8) builds succeed.
 | Accuracy test | `RouterPhraseSet` (104 labeled phrases, every intent covered) and `RouterAccuracyTest` (fails below 90%) |
 | Device test bench | Debug-only Agent Lab (Profile → Agent Lab, `tier1_ui/feature/agentlab/`): shows each route, the orchestrator's updates and the newest audit rows. Verified on a Pixel 10 Pro XL. |
 
+**Week 3 status:** done (commit `e7eb611`). All Tier 3 unit tests pass; the on-device test passes on a Pixel 10 Pro XL.
+
+| Item | Where |
+|---|---|
+| Model wrapper | `tier3_negotiator/llm/LlmRuntime.kt`: `LlmRuntime` and `NanoRuntime` (wraps `OnDeviceAi`; per-call temperature and timeout; never starts a download) |
+| Prompt | `llm/PromptTemplates.kt`: intent names and meanings, slot rules, 5 worked examples (kept different from the test phrases), user text fenced in message tags as data |
+| Output check | `llm/JsonGuard.kt`: finds the JSON object, takes the industry from the intent, tolerates an industry copied into the intent, validates slot values, rejects intents the schema doesn't list |
+| Routers | `router/NanoRouter.kt` (temperature 0.1, one retry with the error), `router/HybridRouter.kt` (bound as `IntentRouter`; rules below 0.7 go to Nano; rules' answer on any Nano failure; 32-entry cache). `Route.source` records RULES / NANO / RULES_FALLBACK |
+| Tests | JVM: `JsonGuardTest`, `PromptTemplatesTest`, `NanoRouterTest`, `HybridRouterTest` (fake model), `RouterHardPhrasesTest`. Device: `RouterDeviceAccuracyTest` (keeps the app on screen). Phrase sets in `src/sharedTest` |
+| Device result | Fixed set 104/104. Hard set 10/11 with Nano versus 3/11 rules alone (miss: 'Order a pizza' -> TRACK_ORDER, harmless). About 0.75 s per Nano decision |
+| Constraint found | AICore refuses calls from apps that are not on screen (ErrorCode 30). Routing then falls back to the rules |
+
 ### Phase 2: All four agents and local workflows
 
 - Banking, Retail and Insurance agents (read-only Q&A plus local actions).
