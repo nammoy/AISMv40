@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,6 +27,7 @@ import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -40,13 +42,16 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.app.aisheildme.namtran.tier1_ui.designsystem.AppColors
 import com.app.aisheildme.namtran.tier1_ui.designsystem.component.SimpleAppBar
+import com.app.aisheildme.namtran.tier2_vault.data.ai.OnDeviceAiStatus
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.AiDecision
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.AiRequestLogEntity
+import com.app.aisheildme.namtran.tier3_negotiator.router.RouteSource
 import java.util.Locale
 
 /**
  * Debug builds only (reached from Profile → "Agent Lab"). Type a sentence and see the route the
- * rule router picks, the orchestrator's updates, and the audit rows the policy gate wrote.
+ * app's router picks and who picked it (rules or Gemini Nano), the orchestrator's updates, and the
+ * audit rows the policy gate wrote.
  */
 @Composable
 fun AgentLabScreen(
@@ -62,14 +67,25 @@ fun AgentLabScreen(
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
             verticalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+            contentPadding = PaddingValues(16.dp),
         ) {
             item {
                 Text(
-                    "Debug build only. Tests the Phase 1 router, orchestrator and policy gate. " +
-                        "Agents arrive in week 4, so every answer is still the \"can't help yet\" reply.",
+                    "Debug build only. Tests the Phase 1 router (rules, then Gemini Nano when unsure), " +
+                        "the orchestrator and the policy gate. Agents arrive in week 4, so every answer is " +
+                        "still the \"can't help yet\" reply.",
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.Gray,
+                )
+            }
+
+            item {
+                NanoStatusRow(
+                    status = state.nanoStatus,
+                    detail = state.nanoDetail,
+                    downloading = state.downloading,
+                    onDownload = viewModel::downloadModel,
+                    onRefresh = viewModel::refreshNanoStatus,
                 )
             }
 
@@ -118,6 +134,31 @@ fun AgentLabScreen(
 }
 
 @Composable
+private fun NanoStatusRow(
+    status: OnDeviceAiStatus?,
+    detail: String,
+    downloading: Boolean,
+    onDownload: () -> Unit,
+    onRefresh: () -> Unit,
+) {
+    val color = when (status) {
+        OnDeviceAiStatus.Ready -> AppColors.Success
+        OnDeviceAiStatus.Downloadable, OnDeviceAiStatus.Downloading -> AppColors.Warning
+        OnDeviceAiStatus.Unavailable -> AppColors.Error
+        null -> Color.Gray
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Tag("NANO", color)
+        Text(detail, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+        when {
+            downloading -> CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+            status == OnDeviceAiStatus.Downloadable -> TextButton(onClick = onDownload) { Text("Download") }
+            else -> TextButton(onClick = onRefresh) { Text("Refresh") }
+        }
+    }
+}
+
+@Composable
 private fun RunCard(run: AgentLabViewModel.Run) {
     val r = run.route
     OutlinedCard(
@@ -132,8 +173,26 @@ private fun RunCard(run: AgentLabViewModel.Run) {
             }
             Text(
                 buildString {
-                    append("Confidence ").append(String.format(Locale.US, "%.0f%%", r.confidence * 100))
+                    append("Decided by ").append(
+                        when (r.source) {
+                            RouteSource.RULES -> "the rules"
+                            RouteSource.NANO -> "Gemini Nano"
+                            RouteSource.RULES_FALLBACK -> "the rules (Nano couldn't help)"
+                        },
+                    )
                     append(" · ").append(r.millis).append(" ms")
+                },
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
+                color = if (r.source == RouteSource.NANO) AppColors.BrandBlue else AppColors.BrandText,
+            )
+            if (r.source != RouteSource.RULES) {
+                Text("Rules alone said: ${r.rulesSaid}", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                r.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color.Gray) }
+            }
+            Text(
+                buildString {
+                    append("Confidence ").append(String.format(Locale.US, "%.0f%%", r.confidence * 100))
                     append(" · ").append(
                         when (r.readOnly) {
                             true -> "read-only (answered from the vault)"

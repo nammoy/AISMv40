@@ -73,7 +73,9 @@ android {
     }
 
     sourceSets["main"].java.srcDirs("src/main/kotlin")
-    sourceSets["test"].java.srcDirs("src/test/kotlin")
+    sourceSets["test"].java.srcDirs("src/test/kotlin", "src/sharedTest/kotlin")
+    // Fixtures used by both JVM tests and on-device tests (e.g. the router phrase set).
+    sourceSets["androidTest"].java.srcDirs("src/androidTest/kotlin", "src/sharedTest/kotlin")
     // Robolectric migration tests read exported schemas through the app's merged assets,
     // so expose them to debug builds only (never shipped in release).
     sourceSets["debug"].assets.srcDirs("$projectDir/schemas")

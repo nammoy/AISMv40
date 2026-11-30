@@ -171,17 +171,27 @@ class OnDeviceAi @Inject constructor() {
         failure?.let { throw it }
     }
 
-    suspend fun generate(prompt: String): String {
-        val ready = ensureReady()
+    /**
+     * Runs [prompt] on Gemini Nano. With [downloadIfNeeded] false the call never starts a model
+     * download: it fails at once unless the model is already [OnDeviceAiStatus.Ready] (Tier 3
+     * routing uses this so a question never waits on a download).
+     */
+    suspend fun generate(
+        prompt: String,
+        temperature: Float = TEMPERATURE,
+        maxOutputTokens: Int = MAX_OUTPUT_TOKENS,
+        downloadIfNeeded: Boolean = true,
+    ): String {
+        val ready = if (downloadIfNeeded) ensureReady() else status()
         if (ready != OnDeviceAiStatus.Ready) {
             throw OnDeviceAiException(unavailableMessage(ready), status = ready)
         }
 
         val candidates = try {
             val request = generateContentRequest(TextPart(truncate(prompt))) {
-                temperature = TEMPERATURE
+                this.temperature = temperature
                 candidateCount = 1
-                maxOutputTokens = MAX_OUTPUT_TOKENS
+                this.maxOutputTokens = maxOutputTokens
             }
             client(resolve().first).generateContent(request).candidates.map { it.text }
         } catch (e: Throwable) {
