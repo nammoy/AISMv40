@@ -28,7 +28,7 @@ fun interface IntentRouter {
     suspend fun route(text: String): Route
 }
 
-/** Week 1 placeholder: routes everything to [Route.UNKNOWN]. */
+/** Routes everything to [Route.UNKNOWN]. Kept for tests that need a router with no opinions. */
 class StubRouter @Inject constructor() : IntentRouter {
     override suspend fun route(text: String): Route = Route.UNKNOWN
 }

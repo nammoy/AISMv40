@@ -7,7 +7,7 @@ import com.app.aisheildme.namtran.tier3_negotiator.orchestrator.DefaultHandlerRe
 import com.app.aisheildme.namtran.tier3_negotiator.orchestrator.HandlerRegistry
 import com.app.aisheildme.namtran.tier3_negotiator.orchestrator.Orchestrator
 import com.app.aisheildme.namtran.tier3_negotiator.router.IntentRouter
-import com.app.aisheildme.namtran.tier3_negotiator.router.StubRouter
+import com.app.aisheildme.namtran.tier3_negotiator.router.RuleRouter
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -21,9 +21,9 @@ abstract class NegotiatorModule {
     @Binds
     abstract fun bindNegotiatorFacade(impl: Orchestrator): NegotiatorFacade
 
-    /** Week 1 stub; week 2 replaces it with the rule router. */
+    /** Week 2: rule router. Week 3 wraps it with the Gemini Nano router for unsure cases. */
     @Binds
-    abstract fun bindIntentRouter(impl: StubRouter): IntentRouter
+    abstract fun bindIntentRouter(impl: RuleRouter): IntentRouter
 
     @Binds
     abstract fun bindHandlerRegistry(impl: DefaultHandlerRegistry): HandlerRegistry

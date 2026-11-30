@@ -76,7 +76,7 @@ end-to-end flow, risks and every phase in detail) is in
 | Week | Step | Status |
 |---|---|---|
 | 1 | Orchestrator core + policy gate core | ✅ Done (commit `12a66dc`) |
-| 2 | Router: `IntentSchema`, `RuleRouter`, ~100-phrase accuracy test set | ⏭ Next |
+| 2 | Router: `IntentSchema`, `RuleRouter`, ~100-phrase accuracy test set | 🔄 In review (`feature/tier3-rule-router`) |
 | 3 | LLM runtime: `NanoRuntime`, `JsonGuard`, `NanoRouter`, fallback when Nano is unavailable | ⏳ |
 | 4 | Healthcare agent: appointments, medications, allergies, doctors | ⏳ |
 | 5 | Agent chat screen and on-device exit check | ⏳ |
