@@ -46,7 +46,7 @@ end-to-end flow, risks and every phase in detail) is in
 |---|---|---|---|
 | 1 · UI | `tier1_ui` | Compose screens and ViewModels | Done (agent chat screen in Phase 1, week 5) |
 | 2 · Secure Data Vault | `tier2_vault` | Encrypted Room/SQLCipher DB (v7), repositories, `VaultGateway`, `TaskVault`, data categories, local accounts | Done |
-| 3 · AI Negotiator | `tier3_negotiator` | Orchestrator, policy engine and gate, router, agents, workflows, Gemini Nano runtime | In progress (Phase 1, weeks 1–3 done) |
+| 3 · AI Negotiator | `tier3_negotiator` | Orchestrator, policy engine and gate, router, agents, workflows, Gemini Nano runtime | In progress (Phase 1, weeks 1–4 done) |
 | 4 · Vendor Interaction | `tier4_vendor` | Verification, connectors, OCR, outbound requests | Interface only |
 
 **Rules every tier follows**
@@ -66,7 +66,7 @@ end-to-end flow, risks and every phase in detail) is in
 | Phase | Scope | Status |
 |---|---|---|
 | 0 | Foundation: package rename, encrypted vault, `VaultGateway`, data categories, Tier 3/4 interfaces | ✅ Done |
-| 1 | Tier 3 core: a read-only Healthcare assistant | 🔄 In progress (weeks 1–3 of 5 done) |
+| 1 | Tier 3 core: a read-only Healthcare assistant | 🔄 In progress (weeks 1–4 of 5 done) |
 | 2 | All four agents, workflow engine, approval sheet, on-device OCR | ⏳ Not started |
 | 3 | Tier 4 foundation: connector SPI, verification, outbox, first FHIR connector | ⏳ Not started |
 | 4 | Outbound negotiation workflows across all four industries | ⏳ Not started |
@@ -78,7 +78,7 @@ end-to-end flow, risks and every phase in detail) is in
 | 1 | Orchestrator core + policy gate core | ✅ Done (commit `12a66dc`) |
 | 2 | Router: `IntentSchema`, `RuleRouter`, ~100-phrase accuracy test set | ✅ Done (commit `fd13e75`) |
 | 3 | LLM runtime: `NanoRuntime`, `JsonGuard`, `NanoRouter`, fallback when Nano is unavailable | ✅ Done (commit `e7eb611`) |
-| 4 | Healthcare agent: appointments, medications, allergies, doctors | ⏳ |
+| 4 | Healthcare agent: appointments, medications, allergies, doctors | ✅ Done (commit `29354e6`) |
 | 5 | Agent chat screen and on-device exit check | ⏳ |
 
 **Phase 1 exit:** routing accuracy ≥ 90% on a fixed phrase set, every answer has an audit row, and
@@ -137,6 +137,17 @@ nothing leaves the device.
 - Gemini Nano only answers while the app is on screen (AICore blocks background use). Any later
   background work must use the rules or wait for the app to be opened.
 - Agent Lab shows who decided each route and the model's status, with a Download button.
+
+**Phase 1, week 4: Healthcare agent**
+- Answers from the vault, read-only: next appointment (optionally with a named doctor), appointments in a
+  time range, current medications, allergies, and the user's doctors with contact details. Each answer
+  says where it came from. Answers use fixed templates, not the model, so they are exact and work
+  without Gemini Nano. Booking is explained as not available yet and reads nothing.
+- Policy before reading: the agent declares the data it needs, the orchestrator asks the policy gate and
+  logs the decision first, and the agent can read only the allowed categories (`ConsentedHealthReads`).
+  Still exactly one audit row per answer.
+- Agent Lab can add and remove fictional sample health data (marked "(sample)"; real records untouched).
+- 241 unit tests pass; verified on a Pixel 10 Pro XL with sample data.
 
 ---
 

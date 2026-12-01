@@ -307,6 +307,17 @@ release (R8) builds succeed.
 | Device result | Fixed set 104/104. Hard set 10/11 with Nano versus 3/11 rules alone (miss: 'Order a pizza' -> TRACK_ORDER, harmless). About 0.75 s per Nano decision |
 | Constraint found | AICore refuses calls from apps that are not on screen (ErrorCode 30). Routing then falls back to the rules |
 
+**Week 4 status:** done (commit `29354e6`). 241 unit tests pass; verified on a Pixel 10 Pro XL.
+
+| Item | Where |
+|---|---|
+| Policy before reading | `orchestrator/TaskHandler.kt`: `TaskHandler.needs(route)` returns `DataNeeds`; the `Orchestrator` runs `PolicyGate` first and passes the decision in `TaskScope.consent`. An answer built only from allowed data reuses that decision, so each answer has one audit row |
+| Health reads | `tier2_vault/gateway/HealthVault.kt` over new read-only `ClinicalDao` queries (appointments with doctor and clinic, medications with prescriber, allergies, doctors). No schema change |
+| Consent filter | `agents/healthcare/ConsentedHealthReads.kt`: a category outside `consent.allowed` is never read; doctor details are blanked without `health.providers` |
+| Agent | `agents/IndustryAgent.kt`, `agents/healthcare/HealthcareAgent.kt` (6 intents; template answers with provenance), `agents/TimeRanges.kt` (time_range slots to local dates; weeks start Monday) |
+| Sample data | `tier2_vault/dev/HealthSampleData.kt`: fictional doctors, appointments, medications and allergies relative to today, used from the debug Agent Lab; Remove deletes only rows marked as samples |
+| Tests | `HealthcareAgentTest` (answers, consent masking, denied categories never read, one audit row end to end, sample data), `TimeRangesTest` |
+
 ### Phase 2: All four agents and local workflows
 
 - Banking, Retail and Insurance agents (read-only Q&A plus local actions).
