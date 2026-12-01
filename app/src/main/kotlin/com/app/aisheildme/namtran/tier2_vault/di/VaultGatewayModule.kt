@@ -1,5 +1,7 @@
 package com.app.aisheildme.namtran.tier2_vault.di
 
+import com.app.aisheildme.namtran.tier2_vault.gateway.HealthVault
+import com.app.aisheildme.namtran.tier2_vault.gateway.RoomHealthVault
 import com.app.aisheildme.namtran.tier2_vault.gateway.RoomTaskVault
 import com.app.aisheildme.namtran.tier2_vault.gateway.RoomVaultGateway
 import com.app.aisheildme.namtran.tier2_vault.gateway.TaskVault
@@ -17,4 +19,7 @@ abstract class VaultGatewayModule {
 
     @Binds
     abstract fun bindTaskVault(impl: RoomTaskVault): TaskVault
+
+    @Binds
+    abstract fun bindHealthVault(impl: RoomHealthVault): HealthVault
 }

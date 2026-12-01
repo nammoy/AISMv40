@@ -72,8 +72,8 @@ fun AgentLabScreen(
             item {
                 Text(
                     "Debug build only. Tests the Phase 1 router (rules, then Gemini Nano when unsure), " +
-                        "the orchestrator and the policy gate. Agents arrive in week 4, so every answer is " +
-                        "still the \"can't help yet\" reply.",
+                        "the orchestrator, the policy gate and the Healthcare agent. Other industries get the " +
+                        "\"can't help yet\" reply until Phase 2.",
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.Gray,
                 )
@@ -86,6 +86,16 @@ fun AgentLabScreen(
                     downloading = state.downloading,
                     onDownload = viewModel::downloadModel,
                     onRefresh = viewModel::refreshNanoStatus,
+                )
+            }
+
+            item {
+                SampleDataRow(
+                    hasSample = state.hasSampleData,
+                    message = state.sampleMessage,
+                    busy = state.sampleBusy,
+                    onAdd = viewModel::addSampleData,
+                    onRemove = viewModel::removeSampleData,
                 )
             }
 
@@ -155,6 +165,37 @@ private fun NanoStatusRow(
             status == OnDeviceAiStatus.Downloadable -> TextButton(onClick = onDownload) { Text("Download") }
             else -> TextButton(onClick = onRefresh) { Text("Refresh") }
         }
+    }
+}
+
+/** Made-up health records for trying the Healthcare agent (debug builds only). */
+@Composable
+private fun SampleDataRow(
+    hasSample: Boolean?,
+    message: String?,
+    busy: Boolean,
+    onAdd: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Tag("DATA", if (hasSample == true) AppColors.Success else Color.Gray)
+            Text(
+                when (hasSample) {
+                    true -> "Sample health data is in your vault (fictional doctors, appointments, medications, allergies)."
+                    false -> "No sample data. Add some to try the Healthcare agent."
+                    null -> "Checking for sample data…"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.weight(1f),
+            )
+            when {
+                busy -> CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                hasSample == true -> TextButton(onClick = onRemove) { Text("Remove") }
+                else -> TextButton(onClick = onAdd) { Text("Add") }
+            }
+        }
+        message?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = Color.Gray) }
     }
 }
 

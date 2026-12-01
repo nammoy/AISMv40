@@ -93,7 +93,125 @@ interface ClinicalDao {
     suspend fun fhirTypeId(type: String): Long?
     @Insert suspend fun insertFhirResource(r: FhirResourceEntity): Long
     @Insert suspend fun insertFhirLink(l: FhirResourceLinkEntity): Long
+
+    // ---- Reads for the Tier 3 Healthcare agent (through HealthVault) ----
+
+    /** Medical reservations starting in [fromUtc, toUtc), with the doctor from the linked visit if any. */
+    @Query(
+        """
+        SELECT r.reservation_id, r.start_time, r.end_time, r.reservation_status, r.notes,
+               d.doctor_id, d.first_name AS doctor_first_name, d.last_name AS doctor_last_name,
+               d.specialty AS doctor_specialty, o.organization_name
+        FROM reservation r
+        LEFT JOIN doctor_visit v ON v.reservation_id = r.reservation_id
+        LEFT JOIN doctor d ON d.doctor_id = v.doctor_id
+        LEFT JOIN organization o ON o.organization_id = COALESCE(r.organization_id, d.organization_id)
+        WHERE r.user_id = :userId AND r.reservation_type = 'MEDICAL'
+          AND r.start_time >= :fromUtc AND r.start_time < :toUtc
+        ORDER BY r.start_time ASC
+        """,
+    )
+    suspend fun medicalAppointments(userId: Long, fromUtc: String, toUtc: String): List<AppointmentRow>
+
+    @Query(
+        """
+        SELECT um.user_medication_id, m.medication_name, m.generic_name, um.dose, um.frequency,
+               um.start_date, um.end_date, um.status,
+               d.first_name AS doctor_first_name, d.last_name AS doctor_last_name
+        FROM user_medication um
+        JOIN medication m ON m.medication_id = um.medication_id
+        LEFT JOIN doctor d ON d.doctor_id = um.prescribing_doctor_id
+        WHERE um.user_id = :userId
+        ORDER BY m.medication_name COLLATE NOCASE
+        """,
+    )
+    suspend fun userMedications(userId: Long): List<MedicationRow>
+
+    @Query("SELECT * FROM allergy WHERE user_id = :userId ORDER BY allergen COLLATE NOCASE")
+    suspend fun allergies(userId: Long): List<AllergyEntity>
+
+    @Query(
+        """
+        SELECT d.doctor_id, d.first_name, d.last_name, d.specialty, d.phone, d.email,
+               rel.relationship_type, rel.is_primary, rel.active_to, o.organization_name
+        FROM user_doctor_relationship rel
+        JOIN doctor d ON d.doctor_id = rel.doctor_id
+        LEFT JOIN organization o ON o.organization_id = d.organization_id
+        WHERE rel.user_id = :userId
+        ORDER BY rel.is_primary DESC, d.last_name COLLATE NOCASE
+        """,
+    )
+    suspend fun userDoctors(userId: Long): List<DoctorRow>
+
+    // ---- Sample data (debug Agent Lab only). Sample rows are marked: doctor.npi_number 'SAMPLE…',
+    // reservation.confirmation_number 'SAMPLE-…'. ----
+
+    @Query("SELECT COUNT(*) FROM reservation WHERE user_id = :userId AND confirmation_number LIKE 'SAMPLE-%'")
+    suspend fun sampleReservationCount(userId: Long): Int
+
+    @Query("SELECT * FROM doctor WHERE npi_number = :npi")
+    suspend fun doctorByNpi(npi: String): DoctorEntity?
+
+    @Query("SELECT medication_id FROM medication WHERE medication_name = :name AND generic_name IS :generic")
+    suspend fun medicationId(name: String, generic: String?): Long?
+
+    @Query("DELETE FROM doctor_visit WHERE user_id = :userId AND doctor_id IN (SELECT doctor_id FROM doctor WHERE npi_number LIKE 'SAMPLE%')")
+    suspend fun deleteSampleVisits(userId: Long)
+
+    @Query("DELETE FROM user_medication WHERE user_id = :userId AND prescribing_doctor_id IN (SELECT doctor_id FROM doctor WHERE npi_number LIKE 'SAMPLE%')")
+    suspend fun deleteSampleMedications(userId: Long)
+
+    @Query("DELETE FROM user_doctor_relationship WHERE user_id = :userId AND doctor_id IN (SELECT doctor_id FROM doctor WHERE npi_number LIKE 'SAMPLE%')")
+    suspend fun deleteSampleRelationships(userId: Long)
+
+    @Query("DELETE FROM reservation WHERE user_id = :userId AND confirmation_number LIKE 'SAMPLE-%'")
+    suspend fun deleteSampleReservations(userId: Long)
+
+    @Query("DELETE FROM allergy WHERE user_id = :userId AND reaction LIKE '%(sample)'")
+    suspend fun deleteSampleAllergies(userId: Long)
 }
+
+/** One row of [ClinicalDao.medicalAppointments]. */
+data class AppointmentRow(
+    val reservation_id: Long,
+    val start_time: String,
+    val end_time: String?,
+    val reservation_status: ReservationStatus,
+    val notes: String?,
+    val doctor_id: Long?,
+    val doctor_first_name: String?,
+    val doctor_last_name: String?,
+    val doctor_specialty: String?,
+    val organization_name: String?,
+)
+
+/** One row of [ClinicalDao.userMedications]. */
+data class MedicationRow(
+    val user_medication_id: Long,
+    val medication_name: String,
+    val generic_name: String?,
+    val dose: String?,
+    val frequency: String?,
+    val start_date: String?,
+    val end_date: String?,
+    val status: MedicationStatus,
+    val doctor_first_name: String?,
+    val doctor_last_name: String?,
+)
+
+/** One row of [ClinicalDao.userDoctors]. */
+data class DoctorRow(
+    val doctor_id: Long,
+    val first_name: String,
+    val last_name: String,
+    val specialty: String?,
+    val phone: String?,
+    val email: String?,
+    val relationship_type: DoctorRelationshipType,
+    val is_primary: Boolean,
+    val active_to: String?,
+    val organization_name: String?,
+)
 
 // =========================================================
 // PURCHASE / RETAIL / BANKING

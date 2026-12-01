@@ -82,6 +82,7 @@ class Orchestrator @Inject constructor(
 
         engine.withTask(task.taskId) { record ->
             publish(TaskUpdate.Progress(record.taskId, WORKING))
+            var preCheck: PreCheck? = null
             val result = safely {
                 val route = router.route(text)
                 val routed = engine.update(record) {
@@ -91,9 +92,29 @@ class Orchestrator @Inject constructor(
                         context = context.withSlots(route.slots).withTurn(Speaker.USER, text),
                     )
                 }
-                handlers.handlerFor(route).start(scopeOf(routed, route))
+                val handler = handlers.handlerFor(route)
+                val needs = handler.needs(route)
+                if (needs.isEmpty) {
+                    handler.start(scopeOf(routed, route))
+                } else {
+                    // Policy first: the decision is logged before the handler reads any vault data.
+                    val request = PolicyRequest(
+                        userId = routed.userId,
+                        domain = needs.domain,
+                        categories = needs.categories,
+                        purpose = Purpose.LOCAL_ANSWER,
+                        taskId = routed.taskId,
+                    )
+                    val decision = gate.check(request)
+                    preCheck = PreCheck(request, decision)
+                    if (!decision.permitsUse) {
+                        StepResult.Fail("$NOT_ALLOWED ${decision.reason}")
+                    } else {
+                        handler.start(scopeOf(routed, route).copy(consent = decision))
+                    }
+                }
             }
-            apply(record.taskId, result)
+            apply(record.taskId, result, preCheck)
         }
         relay.join()
     }
@@ -128,12 +149,23 @@ class Orchestrator @Inject constructor(
         if (userId == null) emit(emptyList()) else emitAll(store.observe(userId))
     }
 
-    /** Turns a step's result into a state change and an update. Must be called holding the task's lock. */
-    private suspend fun apply(taskId: String, result: StepResult) {
+    /** A policy decision made before a step ran, for the data the step declared. */
+    private data class PreCheck(val request: PolicyRequest, val decision: com.app.aisheildme.namtran.tier3_negotiator.policy.PolicyDecision)
+
+    /**
+     * Turns a step's result into a state change and an update. Must be called holding the task's lock.
+     * An answer built only from data the [preCheck] allowed keeps that decision (one audit row);
+     * any other answer goes through the gate now.
+     */
+    private suspend fun apply(taskId: String, result: StepResult, preCheck: PreCheck? = null) {
         val record = store.get(taskId) ?: throw TaskNotFoundException(taskId)
         when (result) {
             is StepResult.Answer -> {
-                val decision = gate.check(
+                val covered = preCheck != null &&
+                    preCheck.decision.permitsUse &&
+                    result.domain == preCheck.request.domain &&
+                    preCheck.decision.allowed.containsAll(result.categories)
+                val decision = if (covered) preCheck!!.decision else gate.check(
                     PolicyRequest(
                         userId = record.userId,
                         domain = result.domain,

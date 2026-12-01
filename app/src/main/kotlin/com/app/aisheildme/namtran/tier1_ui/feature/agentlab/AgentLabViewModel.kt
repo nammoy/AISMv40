@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.app.aisheildme.namtran.tier2_vault.data.ai.OnDeviceAi
 import com.app.aisheildme.namtran.tier2_vault.data.ai.OnDeviceAiStatus
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.AiRequestLogEntity
+import com.app.aisheildme.namtran.tier2_vault.dev.HealthSampleData
 import com.app.aisheildme.namtran.tier2_vault.gateway.VaultGateway
 import com.app.aisheildme.namtran.tier3_negotiator.NegotiatorFacade
 import com.app.aisheildme.namtran.tier3_negotiator.TaskUpdate
@@ -37,6 +38,7 @@ class AgentLabViewModel @Inject constructor(
     private val vault: VaultGateway,
     private val currentUser: CurrentUser,
     private val ai: OnDeviceAi,
+    private val sampleData: HealthSampleData,
 ) : ViewModel() {
 
     /** What the router returned for one sentence, plus what the schema says about it. */
@@ -71,6 +73,10 @@ class AgentLabViewModel @Inject constructor(
         val nanoStatus: OnDeviceAiStatus? = null,
         val nanoDetail: String = "Checking Gemini Nano…",
         val downloading: Boolean = false,
+        /** Null while unknown. */
+        val hasSampleData: Boolean? = null,
+        val sampleMessage: String? = null,
+        val sampleBusy: Boolean = false,
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -81,6 +87,42 @@ class AgentLabViewModel @Inject constructor(
     init {
         viewModelScope.launch { refreshAudit() }
         viewModelScope.launch { refreshNano() }
+        viewModelScope.launch { refreshSample() }
+    }
+
+    /** Adds made-up doctors, appointments, medications and allergies to the signed-in user's vault. */
+    fun addSampleData() = sampleAction { userId ->
+        val summary = sampleData.add(userId)
+        if (summary == null) "Sample health data is already in your vault." else "Added sample health data: $summary."
+    }
+
+    /** Removes the made-up records again; real records are untouched. */
+    fun removeSampleData() = sampleAction { userId ->
+        sampleData.remove(userId)
+        "Removed the sample health data."
+    }
+
+    private fun sampleAction(action: suspend (Long) -> String) {
+        if (_state.value.sampleBusy) return
+        _state.update { it.copy(sampleBusy = true) }
+        viewModelScope.launch {
+            val message = try {
+                val userId = currentUser.userId()
+                if (userId == null) "Sign in first." else action(userId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                "Couldn't change the sample data: ${e.message}"
+            }
+            _state.update { it.copy(sampleBusy = false, sampleMessage = message) }
+            refreshSample()
+        }
+    }
+
+    private suspend fun refreshSample() {
+        val userId = currentUser.userId() ?: return
+        val has = try { sampleData.hasSampleData(userId) } catch (e: Exception) { false }
+        _state.update { it.copy(hasSampleData = has) }
     }
 
     fun onInputChange(text: String) = _state.update { it.copy(input = text) }
@@ -199,22 +241,20 @@ class AgentLabViewModel @Inject constructor(
         const val AUDIT_ROWS = 10
 
         val SAMPLES = listOf(
-            "When is my next appointment with Dr. Patel?",
+            // Healthcare: answered from the vault by the Healthcare agent (week 4).
+            "When is my next appointment?",
+            "When do I see Dr. Okafor next?",
+            "Show my appointments next week",
             "What medications am I on?",
-            "Do I have any allergies?",
-            "How much did I spend last month?",
-            "What's my account balance?",
-            "Dispute the charge from yesterday",
-            "Where is my order?",
-            "Can I still return my headphones?",
-            "Is my physical therapy visit covered?",
-            "What's the status of my claim?",
-            "What's the weather tomorrow?",
-            // Harder ones the rules alone are unsure about; these exercise Gemini Nano.
-            "I need my tooth looked at, can you get me in somewhere next week?",
-            "Did Netflix take money from me twice?",
-            "Can the jacket still go back to the store?",
+            "Am I allergic to anything?",
+            "Who are my doctors?",
+            "What is Dr. Patel's phone number?",
             "Who's my heart guy and how do I reach him?",
+            "I need my tooth looked at, can you get me in somewhere next week?",
+            // Other industries: no agent yet (Phase 2), so the "can't help yet" reply.
+            "How much did I spend last month?",
+            "Is my physical therapy visit covered?",
+            "What's the weather tomorrow?"
         )
     }
 }

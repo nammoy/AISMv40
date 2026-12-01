@@ -7,6 +7,7 @@ import com.app.aisheildme.namtran.tier2_vault.data.local.db.CheckInHistoryDao
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.crypto.EncryptedVaultOpenHelperFactory
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.crypto.KeystoreVaultKeyProvider
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.crypto.VaultKeyProvider
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.ClinicalDao
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.CoreDao
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.InsuranceDao
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.NegotiatorTaskDao
@@ -22,6 +23,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import retrofit2.Retrofit
+import java.time.Clock
 import javax.inject.Singleton
 
 @Module
@@ -85,4 +87,11 @@ object DataModule {
 
     @Provides
     fun provideNegotiatorTaskDao(db: AppDatabase): NegotiatorTaskDao = db.negotiatorTaskDao()
+
+    @Provides
+    fun provideClinicalDao(db: AppDatabase): ClinicalDao = db.clinicalDao()
+
+    /** The device clock in the user's time zone. Tests pass a fixed clock instead. */
+    @Provides
+    fun provideClock(): Clock = Clock.systemDefaultZone()
 }
