@@ -328,6 +328,16 @@ release (R8) builds succeed.
 | Every answer audited | 115 questions, 115 `ai_request_log` rows, exactly one each |
 | Nothing leaves the device | 0 bytes sent and 0 received by the app while answering (`TrafficStats`) |
 
+**After Phase 1: health record import from a FHIR file** (commit `4db03b4`). This brings part of the Phase 3 FHIR work forward as an offline, user-driven import: no connection to the provider, no network.
+
+| Item | Where |
+|---|---|
+| Reader | `tier4_vendor/fhir/FhirFileReader.kt`: FHIR R4 JSON (Bundle, resource, array, NDJSON); Practitioner + PractitionerRole, Appointment, Encounter, MedicationRequest/Statement (+ Medication), AllergyIntolerance, Condition; Patient only for the name check; entered-in-error skipped; other types counted |
+| Review model | `tier2_vault/healthimport/HealthImportDraft.kt`: format-neutral, so a C-CDA reader can feed the same review and save steps |
+| Save | `tier2_vault/healthimport/HealthRecordImporter.kt`: kept items only, one transaction, `fhir_resource` + `SOURCE_OF` link per item, repeat imports skipped, doctors reused by NPI or name, allergies and conditions not duplicated |
+| Screen | `tier1_ui/feature/healthimport/`: choose file, check patient, untick items, save, then ask the chat |
+| Tests | `FhirFileReaderTest`, `HealthRecordImporterTest` (incl. the Healthcare agent answering from imported records), demo file `test/resources/fhir/demo-patient-bundle.json` |
+
 ### Phase 2: All four agents and local workflows
 
 - Banking, Retail and Insurance agents (read-only Q&A plus local actions).

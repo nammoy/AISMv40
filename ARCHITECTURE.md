@@ -157,6 +157,20 @@ nothing leaves the device.
   0 bytes sent or received by the app while answering. Fixed-set routing accuracy 104/104.
 - 245 unit tests pass. **Phase 1 is complete.**
 
+**After Phase 1: importing health records (FHIR file)**
+- Healthcare → Import health records (after the vault unlocks): choose a FHIR R4 JSON file downloaded from
+  a patient portal (Bundle, single resource, JSON array or NDJSON). The file is read on the phone only.
+- Imports doctors (with specialty, clinic and phone from PractitionerRole), appointments and past visits,
+  medications, allergies and conditions. The review screen shows whose records they are and lets the user
+  untick anything; record types not supported yet are listed, not imported.
+- Saved in one transaction. Each item is linked to its original record (`fhir_resource` + `SOURCE_OF`
+  link), so importing the same file twice adds nothing; existing doctors, allergies and conditions are not
+  duplicated. The Healthcare agent and the chat answer from imported records.
+- Code: `tier4_vendor/fhir/FhirFileReader`, `tier2_vault/healthimport/` (`HealthImportDraft`,
+  `HealthRecordImporter`), `tier1_ui/feature/healthimport/`. A fictional demo export is in
+  `app/src/test/resources/fhir/demo-patient-bundle.json`. 259 unit tests pass.
+- Next: C-CDA (.xml) summaries, which many MyChart downloads use (tracker 1.22).
+
 ---
 
 ## Open work
