@@ -44,7 +44,7 @@ fun HealthcareScreen(
             Column(modifier = Modifier.padding(horizontal = 24.dp)) {
                 SettingsRow(
                     title = "Import health records",
-                    subtitle = "Bring in records downloaded from your patient portal (FHIR)",
+                    subtitle = "Bring in the summary file from your patient portal (C-CDA, FHIR or .zip)",
                     onClick = onImportRecords,
                 )
                 SettingsRow(

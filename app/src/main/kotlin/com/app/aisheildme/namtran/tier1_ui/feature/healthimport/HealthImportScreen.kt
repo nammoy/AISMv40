@@ -60,7 +60,7 @@ fun HealthImportScreen(
 ) {
     val step by viewModel.step.collectAsStateWithLifecycle()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { viewModel.onFileChosen(it) }
-    val choose = { picker.launch(arrayOf("application/json", "application/fhir+json", "application/x-ndjson", "text/plain", "*/*")) }
+    val choose = { picker.launch(arrayOf("application/json", "application/fhir+json", "application/x-ndjson", "application/xml", "text/xml", "application/zip", "text/plain", "*/*")) }
 
     Scaffold(
         topBar = { SimpleAppBar(title = "Import health records", onBack = onBack) },
@@ -93,13 +93,13 @@ private fun ChooseFile(onChoose: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text("Bring your records from your doctor's office into your vault.", style = MaterialTheme.typography.titleMedium, color = AppColors.BrandText)
         Steps(
-            "1. In your patient portal (for example MyChart), look for \"Download my record\", \"Share my record\" or \"Health summary\", and download the FHIR (.json) file.",
+            "1. In your patient portal (for example MyChart), look for \"Download my record\", \"Share my record\" or \"Health summary\", and download the file. A .zip is fine.",
             "2. Tap Choose file and pick that file.",
             "3. Check what the app found and untick anything you don't want.",
             "4. Save. The Ask AI-ShieldMe chat can then answer from your records.",
         )
         PrivacyNote("The file is read on this phone. Nothing is uploaded, and only what you keep is saved, in your encrypted vault.")
-        Text("Supported now: FHIR JSON (.json, .ndjson). C-CDA (.xml) summaries are coming next.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+        Text("Supported: health summaries (C-CDA .xml), FHIR (.json, .ndjson), and .zip downloads that contain them.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
         Spacer(Modifier.height(8.dp))
         Button(onClick = onChoose, modifier = Modifier.fillMaxWidth()) { Text("Choose file") }
     }
@@ -199,6 +199,7 @@ private fun sections(d: HealthImportDraft): List<Pair<String, List<Item>>> {
         "Medications" to d.medications.map { Item(it.key, listOfNotNull(it.name, it.dose).joinToString(" "), listOfNotNull(it.frequency, it.status.name.lowercase()).joinToString(" · ")) },
         "Allergies" to d.allergies.map { Item(it.key, it.allergen, listOfNotNull(it.severity?.name?.lowercase(), it.reaction).joinToString(", ").ifBlank { null }) },
         "Conditions" to d.conditions.map { Item(it.key, it.name, listOfNotNull(it.status.name.lowercase(), it.onsetDate?.let { d -> "since $d" }).joinToString(" · ")) },
+        "Vital signs" to d.vitals.map { v -> Item(v.key, "${v.label}: ${v.valueText ?: v.valueNumeric?.let { n -> if (n % 1.0 == 0.0) n.toLong().toString() else n.toString() }.orEmpty()} ${v.unit.orEmpty()}".trim(), local(v.measuredUtc)) },
     )
 }
 

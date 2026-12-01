@@ -118,7 +118,7 @@ class FhirFileReaderTest {
         demo.itemKeys.forEach { key ->
             val source = demo.sources.getValue(key)
             assertEquals(key.substringBefore('/'), source.resourceType)
-            assertTrue(source.json.contains("\"resourceType\""))
+            assertTrue(source.content.contains("\"resourceType\""))
         }
     }
 

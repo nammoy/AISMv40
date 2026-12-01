@@ -1,0 +1,400 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Fictional C-CDA (CCD) health summary for development and testing. Every person, clinic and number is made up. -->
+<ClinicalDocument xmlns="urn:hl7-org:v3" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:sdtc="urn:hl7-org:sdtc">
+  <realmCode code="US"/>
+  <typeId root="2.16.840.1.113883.1.3" extension="POCD_HD000040"/>
+  <templateId root="2.16.840.1.113883.10.20.22.1.2" extension="2015-08-01"/>
+  <id root="2.16.840.1.113883.19.5.99999.1" extension="DEMO-CCD-JORDAN-LEE-001"/>
+  <code code="34133-9" codeSystem="2.16.840.1.113883.6.1" displayName="Summarization of Episode Note"/>
+  <title>Health Summary (demo)</title>
+  <effectiveTime value="20261130090000-0500"/>
+  <recordTarget>
+    <patientRole>
+      <id root="2.16.840.1.113883.19.5.99999.2" extension="DEMO-998877"/>
+      <patient>
+        <name use="L"><given>Jordan</given><family>Lee</family></name>
+        <administrativeGenderCode code="UN" codeSystem="2.16.840.1.113883.5.1"/>
+        <birthTime value="19900715"/>
+      </patient>
+    </patientRole>
+  </recordTarget>
+  <documentationOf>
+    <serviceEvent classCode="PCPR">
+      <effectiveTime><low value="20250101"/><high value="20261130"/></effectiveTime>
+      <performer typeCode="PRF">
+        <functionCode code="PCP" codeSystem="2.16.840.1.113883.5.88" displayName="Primary Care Physician"/>
+        <assignedEntity>
+          <id root="2.16.840.1.113883.4.6" extension="9990000101"/>
+          <code code="207Q00000X" codeSystem="2.16.840.1.113883.6.101" displayName="Family Medicine"/>
+          <telecom use="WP" value="tel:(555) 030-4001"/>
+          <telecom value="mailto:msantos@riverbend-clinic.test"/>
+          <assignedPerson><name><prefix>Dr.</prefix><given>Maria</given><family>Santos</family></name></assignedPerson>
+          <representedOrganization><name>Riverbend Clinic (demo)</name></representedOrganization>
+        </assignedEntity>
+      </performer>
+      <performer typeCode="PRF">
+        <assignedEntity>
+          <id root="2.16.840.1.113883.4.6" extension="9990000102"/>
+          <code code="207RC0000X" codeSystem="2.16.840.1.113883.6.101" displayName="Cardiovascular Disease"/>
+          <telecom use="WP" value="tel:(555) 030-4002"/>
+          <assignedPerson><name><given>Ethan</given><family>Brooks</family></name></assignedPerson>
+          <representedOrganization><name>Hillside Heart Institute (demo)</name></representedOrganization>
+        </assignedEntity>
+      </performer>
+    </serviceEvent>
+  </documentationOf>
+  <component>
+    <structuredBody>
+
+      <!-- ALLERGIES -->
+      <component>
+        <section>
+          <templateId root="2.16.840.1.113883.10.20.22.2.6.1" extension="2015-08-01"/>
+          <code code="48765-2" codeSystem="2.16.840.1.113883.6.1" displayName="Allergies and adverse reactions"/>
+          <title>Allergies</title>
+          <text>
+            <table><tbody>
+              <tr><td ID="allergen1">Codeine</td><td ID="reaction1">Nausea and vomiting</td><td>Severe</td></tr>
+              <tr><td ID="allergen2">Bee stings</td><td ID="reaction2">Swelling</td><td>Moderate</td></tr>
+            </tbody></table>
+          </text>
+          <entry typeCode="DRIV">
+            <act classCode="ACT" moodCode="EVN">
+              <templateId root="2.16.840.1.113883.10.20.22.4.30"/>
+              <id root="1.2.3.4.5.6.7" extension="allergy-act-1"/>
+              <code code="CONC" codeSystem="2.16.840.1.113883.5.6"/>
+              <statusCode code="active"/>
+              <entryRelationship typeCode="SUBJ">
+                <observation classCode="OBS" moodCode="EVN">
+                  <templateId root="2.16.840.1.113883.10.20.22.4.7"/>
+                  <id root="1.2.3.4.5.6.7" extension="allergy-codeine"/>
+                  <code code="ASSERTION" codeSystem="2.16.840.1.113883.5.4"/>
+                  <statusCode code="completed"/>
+                  <effectiveTime><low value="20180503"/></effectiveTime>
+                  <value xsi:type="CD" code="419511003" codeSystem="2.16.840.1.113883.6.96" displayName="Propensity to adverse reactions to drug"/>
+                  <participant typeCode="CSM">
+                    <participantRole classCode="MANU">
+                      <playingEntity classCode="MMAT">
+                        <code code="2670" codeSystem="2.16.840.1.113883.6.88" displayName="Codeine"/>
+                      </playingEntity>
+                    </participantRole>
+                  </participant>
+                  <entryRelationship typeCode="MFST" inversionInd="true">
+                    <observation classCode="OBS" moodCode="EVN">
+                      <templateId root="2.16.840.1.113883.10.20.22.4.9"/>
+                      <code code="ASSERTION" codeSystem="2.16.840.1.113883.5.4"/>
+                      <value xsi:type="CD" code="422587007" codeSystem="2.16.840.1.113883.6.96">
+                        <originalText><reference value="#reaction1"/></originalText>
+                      </value>
+                    </observation>
+                  </entryRelationship>
+                  <entryRelationship typeCode="SUBJ" inversionInd="true">
+                    <observation classCode="OBS" moodCode="EVN">
+                      <templateId root="2.16.840.1.113883.10.20.22.4.8"/>
+                      <code code="SEV" codeSystem="2.16.840.1.113883.5.4"/>
+                      <value xsi:type="CD" code="24484000" codeSystem="2.16.840.1.113883.6.96" displayName="Severe"/>
+                    </observation>
+                  </entryRelationship>
+                </observation>
+              </entryRelationship>
+            </act>
+          </entry>
+          <entry typeCode="DRIV">
+            <act classCode="ACT" moodCode="EVN">
+              <templateId root="2.16.840.1.113883.10.20.22.4.30"/>
+              <statusCode code="active"/>
+              <entryRelationship typeCode="SUBJ">
+                <observation classCode="OBS" moodCode="EVN">
+                  <templateId root="2.16.840.1.113883.10.20.22.4.7"/>
+                  <id root="1.2.3.4.5.6.7" extension="allergy-bee"/>
+                  <code code="ASSERTION" codeSystem="2.16.840.1.113883.5.4"/>
+                  <effectiveTime><low value="20120801"/></effectiveTime>
+                  <value xsi:type="CD" code="419199007" codeSystem="2.16.840.1.113883.6.96" displayName="Allergy to substance"/>
+                  <participant typeCode="CSM">
+                    <participantRole classCode="MANU">
+                      <playingEntity classCode="MMAT">
+                        <code nullFlavor="OTH"><originalText><reference value="#allergen2"/></originalText></code>
+                      </playingEntity>
+                    </participantRole>
+                  </participant>
+                  <entryRelationship typeCode="MFST" inversionInd="true">
+                    <observation classCode="OBS" moodCode="EVN">
+                      <templateId root="2.16.840.1.113883.10.20.22.4.9"/>
+                      <value xsi:type="CD" displayName="Swelling"/>
+                      <entryRelationship typeCode="SUBJ" inversionInd="true">
+                        <observation classCode="OBS" moodCode="EVN">
+                          <templateId root="2.16.840.1.113883.10.20.22.4.8"/>
+                          <value xsi:type="CD" displayName="Moderate"/>
+                        </observation>
+                      </entryRelationship>
+                    </observation>
+                  </entryRelationship>
+                </observation>
+              </entryRelationship>
+            </act>
+          </entry>
+        </section>
+      </component>
+
+      <!-- MEDICATIONS -->
+      <component>
+        <section>
+          <templateId root="2.16.840.1.113883.10.20.22.2.1.1" extension="2014-06-09"/>
+          <code code="10160-0" codeSystem="2.16.840.1.113883.6.1" displayName="History of Medication use"/>
+          <title>Medications</title>
+          <text>
+            <list>
+              <item ID="med1">Lisinopril 10 mg tablet</item>
+              <item ID="sig2">2 puffs every 4 hours as needed for wheezing</item>
+            </list>
+          </text>
+          <entry typeCode="DRIV">
+            <substanceAdministration classCode="SBADM" moodCode="EVN">
+              <templateId root="2.16.840.1.113883.10.20.22.4.16"/>
+              <id root="1.2.3.4.5.6.8" extension="med-lisinopril"/>
+              <statusCode code="active"/>
+              <effectiveTime xsi:type="IVL_TS"><low value="20220310"/></effectiveTime>
+              <effectiveTime xsi:type="PIVL_TS" institutionSpecified="true" operator="A"><period value="24" unit="h"/></effectiveTime>
+              <doseQuantity value="10" unit="mg"/>
+              <consumable>
+                <manufacturedProduct classCode="MANU">
+                  <manufacturedMaterial>
+                    <code code="314076" codeSystem="2.16.840.1.113883.6.88" displayName="Lisinopril">
+                      <originalText><reference value="#med1"/></originalText>
+                    </code>
+                  </manufacturedMaterial>
+                </manufacturedProduct>
+              </consumable>
+              <author>
+                <assignedAuthor>
+                  <id root="2.16.840.1.113883.4.6" extension="9990000101"/>
+                  <assignedPerson><name><given>Maria</given><family>Santos</family></name></assignedPerson>
+                </assignedAuthor>
+              </author>
+            </substanceAdministration>
+          </entry>
+          <entry typeCode="DRIV">
+            <substanceAdministration classCode="SBADM" moodCode="EVN">
+              <id root="1.2.3.4.5.6.8" extension="med-albuterol"/>
+              <text><reference value="#sig2"/></text>
+              <statusCode code="active"/>
+              <effectiveTime xsi:type="IVL_TS"><low value="20150601"/></effectiveTime>
+              <doseQuantity value="2"/>
+              <consumable>
+                <manufacturedProduct classCode="MANU">
+                  <manufacturedMaterial>
+                    <code code="745679" codeSystem="2.16.840.1.113883.6.88" displayName="Albuterol inhaler"/>
+                  </manufacturedMaterial>
+                </manufacturedProduct>
+              </consumable>
+            </substanceAdministration>
+          </entry>
+          <entry typeCode="DRIV">
+            <substanceAdministration classCode="SBADM" moodCode="EVN">
+              <id root="1.2.3.4.5.6.8" extension="med-amoxicillin"/>
+              <statusCode code="completed"/>
+              <effectiveTime xsi:type="IVL_TS"><low value="20260301"/><high value="20260311"/></effectiveTime>
+              <effectiveTime xsi:type="PIVL_TS" operator="A"><period value="8" unit="h"/></effectiveTime>
+              <doseQuantity value="500" unit="mg"/>
+              <consumable>
+                <manufacturedProduct classCode="MANU">
+                  <manufacturedMaterial><code code="308191" codeSystem="2.16.840.1.113883.6.88" displayName="Amoxicillin"/></manufacturedMaterial>
+                </manufacturedProduct>
+              </consumable>
+            </substanceAdministration>
+          </entry>
+        </section>
+      </component>
+
+      <!-- PROBLEMS -->
+      <component>
+        <section>
+          <templateId root="2.16.840.1.113883.10.20.22.2.5.1" extension="2015-08-01"/>
+          <code code="11450-4" codeSystem="2.16.840.1.113883.6.1" displayName="Problem list"/>
+          <title>Problems</title>
+          <text><paragraph ID="prob2">Mild intermittent asthma</paragraph></text>
+          <entry typeCode="DRIV">
+            <act classCode="ACT" moodCode="EVN">
+              <templateId root="2.16.840.1.113883.10.20.22.4.3"/>
+              <statusCode code="active"/>
+              <entryRelationship typeCode="SUBJ">
+                <observation classCode="OBS" moodCode="EVN">
+                  <templateId root="2.16.840.1.113883.10.20.22.4.4"/>
+                  <id root="1.2.3.4.5.6.9" extension="prob-htn"/>
+                  <code code="55607006" codeSystem="2.16.840.1.113883.6.96" displayName="Problem"/>
+                  <effectiveTime><low value="20220301"/></effectiveTime>
+                  <value xsi:type="CD" code="59621000" codeSystem="2.16.840.1.113883.6.96" displayName="Essential hypertension"/>
+                </observation>
+              </entryRelationship>
+            </act>
+          </entry>
+          <entry typeCode="DRIV">
+            <act classCode="ACT" moodCode="EVN">
+              <templateId root="2.16.840.1.113883.10.20.22.4.3"/>
+              <statusCode code="active"/>
+              <entryRelationship typeCode="SUBJ">
+                <observation classCode="OBS" moodCode="EVN">
+                  <templateId root="2.16.840.1.113883.10.20.22.4.4"/>
+                  <id root="1.2.3.4.5.6.9" extension="prob-asthma"/>
+                  <effectiveTime><low value="20100115"/></effectiveTime>
+                  <value xsi:type="CD" code="426979002" codeSystem="2.16.840.1.113883.6.96">
+                    <originalText><reference value="#prob2"/></originalText>
+                  </value>
+                </observation>
+              </entryRelationship>
+            </act>
+          </entry>
+          <entry typeCode="DRIV">
+            <act classCode="ACT" moodCode="EVN">
+              <templateId root="2.16.840.1.113883.10.20.22.4.3"/>
+              <statusCode code="completed"/>
+              <entryRelationship typeCode="SUBJ">
+                <observation classCode="OBS" moodCode="EVN">
+                  <templateId root="2.16.840.1.113883.10.20.22.4.4"/>
+                  <id root="1.2.3.4.5.6.9" extension="prob-bronchitis"/>
+                  <effectiveTime><low value="20260301"/><high value="20260320"/></effectiveTime>
+                  <value xsi:type="CD" code="10509002" codeSystem="2.16.840.1.113883.6.96" displayName="Acute bronchitis"/>
+                  <entryRelationship typeCode="REFR">
+                    <observation classCode="OBS" moodCode="EVN">
+                      <templateId root="2.16.840.1.113883.10.20.22.4.6"/>
+                      <value xsi:type="CD" code="413322009" codeSystem="2.16.840.1.113883.6.96" displayName="Resolved"/>
+                    </observation>
+                  </entryRelationship>
+                </observation>
+              </entryRelationship>
+            </act>
+          </entry>
+          <entry typeCode="DRIV">
+            <act classCode="ACT" moodCode="EVN">
+              <statusCode code="active"/>
+              <entryRelationship typeCode="SUBJ">
+                <observation classCode="OBS" moodCode="EVN" negationInd="true">
+                  <templateId root="2.16.840.1.113883.10.20.22.4.4"/>
+                  <value xsi:type="CD" code="55607006" codeSystem="2.16.840.1.113883.6.96" displayName="Problem"/>
+                </observation>
+              </entryRelationship>
+            </act>
+          </entry>
+        </section>
+      </component>
+
+      <!-- ENCOUNTERS (past visits) -->
+      <component>
+        <section>
+          <templateId root="2.16.840.1.113883.10.20.22.2.22.1" extension="2015-08-01"/>
+          <code code="46240-8" codeSystem="2.16.840.1.113883.6.1" displayName="Encounters"/>
+          <title>Encounters</title>
+          <entry typeCode="DRIV">
+            <encounter classCode="ENC" moodCode="EVN">
+              <templateId root="2.16.840.1.113883.10.20.22.4.49"/>
+              <id root="1.2.3.4.5.6.10" extension="enc-wellness"/>
+              <code code="99396" codeSystem="2.16.840.1.113883.6.12" displayName="Annual wellness visit"/>
+              <effectiveTime value="20261012103000-0400"/>
+              <performer>
+                <assignedEntity>
+                  <id root="2.16.840.1.113883.4.6" extension="9990000101"/>
+                  <assignedPerson><name><given>Maria</given><family>Santos</family></name></assignedPerson>
+                </assignedEntity>
+              </performer>
+              <participant typeCode="LOC">
+                <participantRole classCode="SDLOC"><playingEntity classCode="PLC"><name>Riverbend Clinic (demo)</name></playingEntity></participantRole>
+              </participant>
+            </encounter>
+          </entry>
+          <entry typeCode="DRIV">
+            <encounter classCode="ENC" moodCode="EVN">
+              <id root="1.2.3.4.5.6.10" extension="enc-cardiology"/>
+              <code code="99244" codeSystem="2.16.840.1.113883.6.12" displayName="Office consultation"/>
+              <effectiveTime><low value="20261103140000-0500"/><high value="20261103144500-0500"/></effectiveTime>
+              <performer>
+                <assignedEntity>
+                  <id root="2.16.840.1.113883.4.6" extension="9990000102"/>
+                  <assignedPerson><name><given>Ethan</given><family>Brooks</family></name></assignedPerson>
+                </assignedEntity>
+              </performer>
+              <entryRelationship typeCode="RSON">
+                <observation classCode="OBS" moodCode="EVN">
+                  <value xsi:type="CD" code="29857009" codeSystem="2.16.840.1.113883.6.96" displayName="Chest pain evaluation"/>
+                </observation>
+              </entryRelationship>
+            </encounter>
+          </entry>
+        </section>
+      </component>
+
+      <!-- PLAN OF TREATMENT (future appointments) -->
+      <component>
+        <section>
+          <templateId root="2.16.840.1.113883.10.20.22.2.10" extension="2014-06-09"/>
+          <code code="18776-5" codeSystem="2.16.840.1.113883.6.1" displayName="Plan of care note"/>
+          <title>Plan of Treatment</title>
+          <entry>
+            <encounter classCode="ENC" moodCode="APT">
+              <id root="1.2.3.4.5.6.11" extension="apt-cardio-followup"/>
+              <code displayName="Cardiology follow-up"/>
+              <effectiveTime value="202612150900-0500"/>
+              <performer>
+                <assignedEntity>
+                  <id root="2.16.840.1.113883.4.6" extension="9990000102"/>
+                  <assignedPerson><name><given>Ethan</given><family>Brooks</family></name></assignedPerson>
+                </assignedEntity>
+              </performer>
+            </encounter>
+          </entry>
+          <entry>
+            <encounter classCode="ENC" moodCode="INT">
+              <id root="1.2.3.4.5.6.11" extension="int-physical"/>
+              <code displayName="Annual physical"/>
+              <effectiveTime value="20270112"/>
+              <performer>
+                <assignedEntity>
+                  <id root="2.16.840.1.113883.4.6" extension="9990000101"/>
+                  <assignedPerson><name><given>Maria</given><family>Santos</family></name></assignedPerson>
+                </assignedEntity>
+              </performer>
+            </encounter>
+          </entry>
+        </section>
+      </component>
+
+      <!-- VITAL SIGNS -->
+      <component>
+        <section>
+          <templateId root="2.16.840.1.113883.10.20.22.2.4.1" extension="2015-08-01"/>
+          <code code="8716-3" codeSystem="2.16.840.1.113883.6.1" displayName="Vital signs"/>
+          <title>Vital Signs</title>
+          <entry typeCode="DRIV">
+            <organizer classCode="CLUSTER" moodCode="EVN">
+              <templateId root="2.16.840.1.113883.10.20.22.4.26"/>
+              <id root="1.2.3.4.5.6.12" extension="vitals-20261012"/>
+              <effectiveTime value="20261012103500-0400"/>
+              <component><observation classCode="OBS" moodCode="EVN"><id root="1.2.3.4.5.6.12" extension="v-sys"/><code code="8480-6" codeSystem="2.16.840.1.113883.6.1" displayName="Systolic blood pressure"/><value xsi:type="PQ" value="128" unit="mm[Hg]"/></observation></component>
+              <component><observation classCode="OBS" moodCode="EVN"><id root="1.2.3.4.5.6.12" extension="v-dia"/><code code="8462-4" codeSystem="2.16.840.1.113883.6.1" displayName="Diastolic blood pressure"/><value xsi:type="PQ" value="82" unit="mm[Hg]"/></observation></component>
+              <component><observation classCode="OBS" moodCode="EVN"><id root="1.2.3.4.5.6.12" extension="v-hr"/><code code="8867-4" codeSystem="2.16.840.1.113883.6.1" displayName="Heart rate"/><value xsi:type="PQ" value="72" unit="/min"/></observation></component>
+              <component><observation classCode="OBS" moodCode="EVN"><id root="1.2.3.4.5.6.12" extension="v-wt"/><code code="29463-7" codeSystem="2.16.840.1.113883.6.1" displayName="Body weight"/><value xsi:type="PQ" value="78.4" unit="kg"/></observation></component>
+              <component><observation classCode="OBS" moodCode="EVN"><id root="1.2.3.4.5.6.12" extension="v-ht"/><code code="8302-2" codeSystem="2.16.840.1.113883.6.1" displayName="Body height"/><value xsi:type="PQ" value="175" unit="cm"/></observation></component>
+            </organizer>
+          </entry>
+        </section>
+      </component>
+
+      <!-- RESULTS and IMMUNIZATIONS: listed as not imported yet -->
+      <component>
+        <section>
+          <code code="30954-2" codeSystem="2.16.840.1.113883.6.1" displayName="Relevant diagnostic tests and/or laboratory data"/>
+          <title>Results</title>
+          <entry><organizer classCode="BATTERY" moodCode="EVN"><id root="1.2.3.4.5.6.13" extension="lab-a1c"/><code displayName="Hemoglobin A1c"/></organizer></entry>
+          <entry><organizer classCode="BATTERY" moodCode="EVN"><id root="1.2.3.4.5.6.13" extension="lab-lipids"/><code displayName="Lipid panel"/></organizer></entry>
+        </section>
+      </component>
+      <component>
+        <section>
+          <code code="11369-6" codeSystem="2.16.840.1.113883.6.1" displayName="History of Immunization"/>
+          <title>Immunizations</title>
+          <entry><substanceAdministration classCode="SBADM" moodCode="EVN"><id root="1.2.3.4.5.6.14" extension="imm-flu"/></substanceAdministration></entry>
+        </section>
+      </component>
+
+    </structuredBody>
+  </component>
+</ClinicalDocument>

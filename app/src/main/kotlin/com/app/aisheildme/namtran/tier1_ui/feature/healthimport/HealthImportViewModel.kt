@@ -8,8 +8,8 @@ import androidx.lifecycle.viewModelScope
 import com.app.aisheildme.namtran.tier2_vault.data.repository.VaultUserRepository
 import com.app.aisheildme.namtran.tier2_vault.healthimport.HealthImportDraft
 import com.app.aisheildme.namtran.tier2_vault.healthimport.HealthRecordImporter
-import com.app.aisheildme.namtran.tier4_vendor.fhir.FhirFileException
-import com.app.aisheildme.namtran.tier4_vendor.fhir.FhirFileReader
+import com.app.aisheildme.namtran.tier4_vendor.HealthFileException
+import com.app.aisheildme.namtran.tier4_vendor.HealthRecordFiles
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -50,16 +50,16 @@ class HealthImportViewModel @Inject constructor(
         _step.value = Step.Reading
         viewModelScope.launch {
             _step.value = try {
-                val (name, text) = withContext(Dispatchers.IO) { readText(uri) }
-                val draft = withContext(Dispatchers.Default) { FhirFileReader().read(text) }
+                val (name, bytes) = withContext(Dispatchers.IO) { readBytes(uri) }
+                val draft = withContext(Dispatchers.Default) { HealthRecordFiles().read(bytes, name) }
                 if (draft.isEmpty) {
-                    Step.Problem("No doctors, appointments, medications, allergies or conditions were found in \"$name\".")
+                    Step.Problem("No doctors, appointments, medications, allergies, conditions or vital signs were found in \"$name\".")
                 } else {
                     Step.Review(name, draft, keep = draft.itemKeys.toSet())
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: FhirFileException) {
+            } catch (e: HealthFileException) {
                 Step.Problem(e.message ?: "This file couldn't be read.")
             } catch (e: Exception) {
                 Step.Problem("This file couldn't be read: ${e.message ?: e.javaClass.simpleName}")
@@ -95,7 +95,7 @@ class HealthImportViewModel @Inject constructor(
         _step.value = Step.Choose
     }
 
-    private fun readText(uri: Uri): Pair<String, String> {
+    private fun readBytes(uri: Uri): Pair<String, ByteArray> {
         var name = "the file"
         var size = -1L
         context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
@@ -104,14 +104,11 @@ class HealthImportViewModel @Inject constructor(
                 if (!c.isNull(1)) size = c.getLong(1)
             }
         }
-        if (size > MAX_BYTES) throw FhirFileException("\"$name\" is larger than ${MAX_BYTES / 1_000_000} MB. Export a smaller date range from your patient portal.")
+        if (size > MAX_BYTES) throw HealthFileException("\"$name\" is larger than ${MAX_BYTES / 1_000_000} MB. Export a smaller date range from your patient portal.")
         val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-            ?: throw FhirFileException("\"$name\" couldn't be opened.")
-        if (bytes.size > MAX_BYTES) throw FhirFileException("\"$name\" is larger than ${MAX_BYTES / 1_000_000} MB.")
-        if (bytes.size >= 2 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()) {
-            throw FhirFileException("\"$name\" is a ZIP file. Unzip it first, then choose the .json file inside.")
-        }
-        return name to bytes.toString(Charsets.UTF_8)
+            ?: throw HealthFileException("\"$name\" couldn't be opened.")
+        if (bytes.size > MAX_BYTES) throw HealthFileException("\"$name\" is larger than ${MAX_BYTES / 1_000_000} MB.")
+        return name to bytes
     }
 
     private companion object {

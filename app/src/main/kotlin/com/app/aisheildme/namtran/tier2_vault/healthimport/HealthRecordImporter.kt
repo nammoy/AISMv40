@@ -17,6 +17,7 @@ import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.ReservationEnt
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.ReservationType
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.UserDoctorRelationshipEntity
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.UserMedicationEntity
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.VitalSignEntity
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -37,14 +38,15 @@ class HealthRecordImporter @Inject constructor(
         val medications: Int = 0,
         val allergies: Int = 0,
         val conditions: Int = 0,
+        val vitals: Int = 0,
         /** Kept items that were already in the vault and were not added again. */
         val alreadyInVault: Int = 0,
     ) {
-        val added: Int get() = doctors + appointments + medications + allergies + conditions
+        val added: Int get() = doctors + appointments + medications + allergies + conditions + vitals
 
         override fun toString(): String = listOf(
             doctors to "doctor", appointments to "appointment", medications to "medication",
-            allergies to "allergy", conditions to "condition",
+            allergies to "allergy", conditions to "condition", vitals to "vital sign",
         ).filter { it.first > 0 }
             .joinToString(", ") { (n, what) -> "$n ${if (n == 1) what else plural(what)}" }
             .ifEmpty { "nothing new" }
@@ -71,7 +73,7 @@ class HealthRecordImporter @Inject constructor(
             val resourceId = clinical.insertFhirResource(
                 FhirResourceEntity(
                     user_id = userId, fhir_resource_type_id = typeId(source.resourceType),
-                    fhir_id = source.id, last_updated = source.lastUpdated, resource_json = source.json,
+                    fhir_id = source.id, last_updated = source.lastUpdated, resource_json = source.content,
                 ),
             )
             clinical.insertFhirLink(FhirResourceLinkEntity(fhir_resource_id = resourceId, local_table_name = table, local_record_id = localId, link_type = FhirLinkType.SOURCE_OF))
@@ -134,7 +136,8 @@ class HealthRecordImporter @Inject constructor(
         for (m in draft.medications) {
             if (m.key !in keep) continue
             if (previouslyImported(m.key, "user_medication") != null) { result = result.copy(alreadyInVault = result.alreadyInVault + 1); continue }
-            val medicationId = clinical.medicationId(m.name, null) ?: clinical.insertMedication(MedicationEntity(medication_name = m.name))
+            val medicationId = clinical.medicationId(m.name, null)
+                ?: clinical.insertMedication(MedicationEntity(medication_name = m.name, drug_code = m.drugCode))
             val id = clinical.insertUserMedication(
                 UserMedicationEntity(
                     user_id = userId, medication_id = medicationId, dose = m.dose, frequency = m.frequency,
@@ -166,6 +169,35 @@ class HealthRecordImporter @Inject constructor(
             val id = clinical.insertCondition(HealthConditionEntity(user_id = userId, condition_name = c.name, diagnosis_date = c.onsetDate, status = c.status))
             recordSource(c.key, "health_condition", id)
             result = result.copy(conditions = result.conditions + 1)
+        }
+
+        for (v in draft.vitals) {
+            if (v.key !in keep) continue
+            if (previouslyImported(v.key, "vital_sign") != null) { result = result.copy(alreadyInVault = result.alreadyInVault + 1); continue }
+            val id = clinical.insertVital(
+                VitalSignEntity(
+                    user_id = userId, measured_at = v.measuredUtc, vital_type = v.type,
+                    value_numeric = v.valueNumeric, value_text = v.valueText, unit = v.unit,
+                    source = "Imported from a ${draft.format} file",
+                ),
+            )
+            recordSource(v.key, "vital_sign", id)
+            result = result.copy(vitals = result.vitals + 1)
+        }
+
+        // The whole original document (C-CDA), kept once as provenance when anything from it was saved.
+        val document = draft.document
+        if (document != null && result.added > 0) {
+            val typeId = typeId(document.resourceType)
+            val known = document.id?.let { clinical.importedResourceId(userId, typeId, it) }
+            if (known == null) {
+                clinical.insertFhirResource(
+                    FhirResourceEntity(
+                        user_id = userId, fhir_resource_type_id = typeId, fhir_id = document.id,
+                        last_updated = document.lastUpdated, resource_json = document.content,
+                    ),
+                )
+            }
         }
         result
     }
