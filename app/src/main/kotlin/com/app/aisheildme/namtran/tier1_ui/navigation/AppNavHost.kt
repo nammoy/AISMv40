@@ -12,6 +12,7 @@ import androidx.navigation.compose.rememberNavController
 import com.app.aisheildme.namtran.BuildConfig
 import com.app.aisheildme.namtran.tier1_ui.feature.agentlab.AgentLabScreen
 import com.app.aisheildme.namtran.tier1_ui.feature.agent.AgentChatScreen
+import com.app.aisheildme.namtran.tier1_ui.feature.healthimport.HealthImportScreen
 import com.app.aisheildme.namtran.tier1_ui.feature.auth.basicinfo.BasicInfoScreen
 import com.app.aisheildme.namtran.tier1_ui.feature.auth.login.LoginScreen
 import com.app.aisheildme.namtran.tier1_ui.feature.auth.onboarding.OnboardingScreen
@@ -261,6 +262,8 @@ fun AppNavHost(
         }
 
         composable<HealthcareRoute> {
+            val vaultViewModel: VaultGateViewModel = hiltViewModel()
+            val vaultState by vaultViewModel.state.collectAsStateWithLifecycle()
             HealthcareScreen(
                 onBack = navController::popBackStack,
                 onOpenAppointment = { appointment ->
@@ -269,6 +272,23 @@ fun AppNavHost(
                 },
                 onCheckIn = { navController.navigate(CheckInFormRoute) },
                 onCheckInHistory = { navController.navigate(CheckInHistoryRoute) },
+                // Importing writes health records into the vault, so it opens after the vault PIN or biometrics.
+                onImportRecords = { vaultViewModel.requestUnlock { navController.navigate(HealthImportRoute) } },
+            )
+            VaultGateDialog(
+                state = vaultState,
+                onPinChange = vaultViewModel::onPinChange,
+                onPinSubmit = vaultViewModel::onPinSubmit,
+                onBiometricSuccess = vaultViewModel::onBiometricSuccess,
+                onBiometricPrompted = vaultViewModel::onBiometricPrompted,
+                onDismiss = vaultViewModel::onDismiss,
+            )
+        }
+
+        composable<HealthImportRoute> {
+            HealthImportScreen(
+                onBack = navController::popBackStack,
+                onAskAgent = { navController.navigate(AgentChatRoute) },
             )
         }
 

@@ -121,6 +121,10 @@ data object CheckInPreviewRoute : Destination
 @Serializable
 data object CheckInReportRoute : Destination
 
+/** Healthcare → Import health records (FHIR file). Opened only after the vault is unlocked. */
+@Serializable
+data object HealthImportRoute : Destination
+
 /** The agent chat (Ask AI-ShieldMe). Opened only after the vault is unlocked. */
 @Serializable
 data object AgentChatRoute : Destination

@@ -26,6 +26,7 @@ fun HealthcareScreen(
     onOpenAppointment: (HealthAppointment) -> Unit,
     onCheckIn: () -> Unit,
     onCheckInHistory: () -> Unit,
+    onImportRecords: () -> Unit = {},
     viewModel: HealthcareViewModel = hiltViewModel(),
 ) {
     val paging by viewModel.paging.collectAsStateWithLifecycle()
@@ -41,6 +42,11 @@ fun HealthcareScreen(
                 .padding(padding),
         ) {
             Column(modifier = Modifier.padding(horizontal = 24.dp)) {
+                SettingsRow(
+                    title = "Import health records",
+                    subtitle = "Bring in records downloaded from your patient portal (FHIR)",
+                    onClick = onImportRecords,
+                )
                 SettingsRow(
                     title = "Patient Check-in",
                     subtitle = "Scan a form and let on-device AI fill it in",

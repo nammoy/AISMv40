@@ -1,0 +1,269 @@
+{
+  "resourceType": "Bundle",
+  "id": "demo-export-alex-rivera",
+  "type": "collection",
+  "meta": { "lastUpdated": "2026-11-30T09:00:00-05:00" },
+  "entry": [
+    {
+      "fullUrl": "urn:uuid:7f6c1b2e-0001-4c1a-9d7e-patient00001",
+      "resource": {
+        "resourceType": "Patient",
+        "id": "demo-alex",
+        "name": [{ "use": "official", "family": "Rivera", "given": ["Alex"] }],
+        "birthDate": "1985-04-12",
+        "gender": "other"
+      }
+    },
+    {
+      "fullUrl": "https://demo.maplewood-health.test/fhir/Organization/org-maplewood",
+      "resource": {
+        "resourceType": "Organization",
+        "id": "org-maplewood",
+        "name": "Maplewood Health (demo)"
+      }
+    },
+    {
+      "fullUrl": "https://demo.maplewood-health.test/fhir/Practitioner/pr-kim",
+      "resource": {
+        "resourceType": "Practitioner",
+        "id": "pr-kim",
+        "identifier": [{ "system": "http://hl7.org/fhir/sid/us-npi", "value": "9990000001" }],
+        "name": [{ "family": "Kim", "given": ["Hannah"], "prefix": ["Dr."] }],
+        "telecom": [
+          { "system": "phone", "value": "(555) 020-3001" },
+          { "system": "email", "value": "hkim@maplewood-health.test" }
+        ]
+      }
+    },
+    {
+      "fullUrl": "https://demo.maplewood-health.test/fhir/Practitioner/pr-haddad",
+      "resource": {
+        "resourceType": "Practitioner",
+        "id": "pr-haddad",
+        "identifier": [{ "system": "http://hl7.org/fhir/sid/us-npi", "value": "9990000002" }],
+        "name": [{ "text": "Omar Haddad" }],
+        "telecom": [{ "system": "phone", "value": "(555) 020-3002" }]
+      }
+    },
+    {
+      "fullUrl": "https://demo.maplewood-health.test/fhir/Practitioner/pr-liu",
+      "resource": {
+        "resourceType": "Practitioner",
+        "id": "pr-liu",
+        "name": [{ "use": "official", "family": "Liu", "given": ["Grace"] }]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "PractitionerRole",
+        "id": "role-kim",
+        "practitioner": { "reference": "Practitioner/pr-kim" },
+        "organization": { "reference": "Organization/org-maplewood" },
+        "specialty": [{ "coding": [{ "system": "http://nucc.org/provider-taxonomy", "code": "207R00000X", "display": "Internal Medicine" }] }]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "PractitionerRole",
+        "id": "role-haddad",
+        "practitioner": { "reference": "https://demo.maplewood-health.test/fhir/Practitioner/pr-haddad" },
+        "organization": { "reference": "Organization/org-maplewood" },
+        "specialty": [{ "text": "Endocrinology" }]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "PractitionerRole",
+        "id": "role-liu",
+        "practitioner": { "reference": "Practitioner/pr-liu" },
+        "organization": { "display": "Clearview Eye Care (demo)" },
+        "specialty": [{ "text": "Ophthalmology" }],
+        "telecom": [{ "system": "phone", "value": "(555) 020-3003" }]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Appointment",
+        "id": "ap-diabetes-followup",
+        "status": "booked",
+        "description": "Diabetes follow-up",
+        "start": "2026-12-08T09:30:00-05:00",
+        "end": "2026-12-08T10:00:00-05:00",
+        "participant": [
+          { "actor": { "reference": "Patient/demo-alex" }, "status": "accepted" },
+          { "actor": { "reference": "Practitioner/pr-haddad" }, "status": "accepted" },
+          { "actor": { "reference": "Organization/org-maplewood" }, "status": "accepted" }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Appointment",
+        "id": "ap-flu-shot",
+        "status": "proposed",
+        "serviceType": [{ "text": "Flu shot" }],
+        "start": "2026-12-18T11:00:00-05:00",
+        "participant": [{ "actor": { "reference": "Practitioner/pr-kim" }, "status": "needs-action" }]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Appointment",
+        "id": "ap-eye-exam",
+        "status": "booked",
+        "reasonCode": [{ "text": "Annual eye exam" }],
+        "start": "2027-01-14T14:00:00-05:00",
+        "end": "2027-01-14T14:45:00-05:00",
+        "participant": [{ "actor": { "reference": "Practitioner/pr-liu" }, "status": "accepted" }]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Appointment",
+        "id": "ap-cancelled",
+        "status": "cancelled",
+        "description": "Blood work",
+        "start": "2026-12-03T08:00:00-05:00",
+        "participant": [{ "actor": { "reference": "Practitioner/pr-kim" }, "status": "declined" }]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Encounter",
+        "id": "enc-physical",
+        "status": "finished",
+        "type": [{ "text": "Annual physical" }],
+        "period": { "start": "2026-10-21T10:00:00-04:00", "end": "2026-10-21T10:40:00-04:00" },
+        "participant": [{ "individual": { "reference": "Practitioner/pr-kim" } }],
+        "serviceProvider": { "reference": "Organization/org-maplewood" }
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Encounter",
+        "id": "enc-diabetes-check",
+        "status": "finished",
+        "reasonCode": [{ "text": "Diabetes check" }],
+        "period": { "start": "2026-11-05T09:00:00-05:00" },
+        "participant": [{ "individual": { "reference": "Practitioner/pr-haddad" } }]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "MedicationRequest",
+        "id": "mr-metformin",
+        "status": "active",
+        "intent": "order",
+        "medicationCodeableConcept": { "coding": [{ "system": "http://www.nlm.nih.gov/research/umls/rxnorm", "code": "860975", "display": "Metformin" }] },
+        "authoredOn": "2024-03-12",
+        "requester": { "reference": "Practitioner/pr-haddad" },
+        "dosageInstruction": [{
+          "text": "Take 1 tablet by mouth twice daily with meals",
+          "timing": { "code": { "text": "twice daily with meals" } },
+          "doseAndRate": [{ "doseQuantity": { "value": 500, "unit": "mg" } }]
+        }]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "MedicationRequest",
+        "id": "mr-losartan",
+        "status": "active",
+        "intent": "order",
+        "medicationReference": { "reference": "Medication/med-losartan" },
+        "authoredOn": "2023-06-01",
+        "requester": { "reference": "Practitioner/pr-kim" },
+        "dosageInstruction": [{ "text": "once daily", "doseAndRate": [{ "doseQuantity": { "value": 25, "unit": "mg" } }] }]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Medication",
+        "id": "med-losartan",
+        "code": { "text": "Losartan" }
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "MedicationRequest",
+        "id": "mr-prednisone",
+        "status": "completed",
+        "intent": "order",
+        "medicationCodeableConcept": { "text": "Prednisone" },
+        "authoredOn": "2026-02-10",
+        "dispenseRequest": { "validityPeriod": { "start": "2026-02-10", "end": "2026-02-20" } },
+        "dosageInstruction": [{ "text": "10 mg daily for 10 days" }]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "MedicationStatement",
+        "id": "ms-loratadine",
+        "status": "active",
+        "medicationCodeableConcept": { "text": "Loratadine" },
+        "effectivePeriod": { "start": "2025-04-01" },
+        "dosage": [{ "text": "as needed for allergies", "doseAndRate": [{ "doseQuantity": { "value": 10, "unit": "mg" } }] }]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "AllergyIntolerance",
+        "id": "al-sulfa",
+        "code": { "text": "Sulfa drugs" },
+        "criticality": "high",
+        "recordedDate": "2019-08-14",
+        "reaction": [{ "manifestation": [{ "text": "rash" }], "severity": "severe" }]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "AllergyIntolerance",
+        "id": "al-shellfish",
+        "code": { "coding": [{ "display": "Shellfish" }] },
+        "reaction": [{ "manifestation": [{ "coding": [{ "display": "hives" }] }], "severity": "moderate" }]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "cond-t2d",
+        "clinicalStatus": { "coding": [{ "code": "active" }] },
+        "code": { "text": "Type 2 diabetes mellitus" },
+        "onsetDateTime": "2024-03-10"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "cond-htn",
+        "clinicalStatus": { "coding": [{ "code": "active" }] },
+        "code": { "coding": [{ "display": "Essential hypertension" }] },
+        "onsetDateTime": "2023-05-22"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "cond-error",
+        "status": "entered-in-error",
+        "code": { "text": "Wrong patient entry" }
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "obs-bp",
+        "status": "final",
+        "code": { "text": "Blood pressure" }
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "imm-flu-2025",
+        "status": "completed",
+        "vaccineCode": { "text": "Influenza vaccine" }
+      }
+    }
+  ]
+}

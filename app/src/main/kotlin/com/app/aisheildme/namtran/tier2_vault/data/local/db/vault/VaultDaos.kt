@@ -143,6 +143,42 @@ interface ClinicalDao {
     )
     suspend fun userDoctors(userId: Long): List<DoctorRow>
 
+    // ---- Health record import (HealthRecordImporter) ----
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertFhirType(t: FhirResourceTypeEntity): Long
+
+    @Query(
+        "SELECT fhir_resource_id FROM fhir_resource " +
+            "WHERE user_id = :userId AND fhir_resource_type_id = :typeId AND fhir_id = :fhirId LIMIT 1",
+    )
+    suspend fun importedResourceId(userId: Long, typeId: Long, fhirId: String): Long?
+
+    @Query("SELECT local_record_id FROM fhir_resource_link WHERE fhir_resource_id = :resourceId AND local_table_name = :table LIMIT 1")
+    suspend fun linkedRecordId(resourceId: Long, table: String): Long?
+
+    @Query(
+        """
+        SELECT d.doctor_id FROM doctor d
+        JOIN user_doctor_relationship r ON r.doctor_id = d.doctor_id
+        WHERE r.user_id = :userId AND d.first_name = :first COLLATE NOCASE AND d.last_name = :last COLLATE NOCASE
+        LIMIT 1
+        """,
+    )
+    suspend fun userDoctorByName(userId: Long, first: String, last: String): Long?
+
+    @Query("SELECT COUNT(*) FROM user_doctor_relationship WHERE user_id = :userId AND doctor_id = :doctorId")
+    suspend fun relationshipCount(userId: Long, doctorId: Long): Int
+
+    @Query(
+        "SELECT COUNT(*) FROM health_condition WHERE user_id = :userId AND condition_name = :name COLLATE NOCASE " +
+            "AND diagnosis_date IS :date",
+    )
+    suspend fun conditionCount(userId: Long, name: String, date: String?): Int
+
+    @Query("SELECT * FROM health_condition WHERE user_id = :userId ORDER BY condition_name COLLATE NOCASE")
+    suspend fun conditions(userId: Long): List<HealthConditionEntity>
+
     // ---- Sample data (debug Agent Lab only). Sample rows are marked: doctor.npi_number 'SAMPLE…',
     // reservation.confirmation_number 'SAMPLE-…'. ----
 
