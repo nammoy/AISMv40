@@ -121,6 +121,10 @@ data object CheckInPreviewRoute : Destination
 @Serializable
 data object CheckInReportRoute : Destination
 
+/** The agent chat (Ask AI-ShieldMe). Opened only after the vault is unlocked. */
+@Serializable
+data object AgentChatRoute : Destination
+
 /** Debug builds only: the Tier 3 test bench. */
 @Serializable
 data object AgentLabRoute : Destination

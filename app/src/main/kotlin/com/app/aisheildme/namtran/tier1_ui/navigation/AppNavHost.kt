@@ -11,6 +11,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.app.aisheildme.namtran.BuildConfig
 import com.app.aisheildme.namtran.tier1_ui.feature.agentlab.AgentLabScreen
+import com.app.aisheildme.namtran.tier1_ui.feature.agent.AgentChatScreen
 import com.app.aisheildme.namtran.tier1_ui.feature.auth.basicinfo.BasicInfoScreen
 import com.app.aisheildme.namtran.tier1_ui.feature.auth.login.LoginScreen
 import com.app.aisheildme.namtran.tier1_ui.feature.auth.onboarding.OnboardingScreen
@@ -68,6 +69,10 @@ fun AppNavHost(
             composable<AgentLabRoute> {
                 AgentLabScreen(onBack = navController::popBackStack)
             }
+        }
+
+        composable<AgentChatRoute> {
+            AgentChatScreen(onBack = navController::popBackStack)
         }
 
         composable<SplashRoute> {
@@ -186,6 +191,8 @@ fun AppNavHost(
                 onAvailability = { navController.navigate(AvailabilityRoute) },
                 onCheckInHistory = { navController.navigate(CheckInHistoryRoute) },
                 onLoggedOut = { navController.navigateAndClear(LoginRoute) },
+                // Answers contain health data, so the chat opens only after the vault PIN or biometrics.
+                onAskAgent = { vaultViewModel.requestUnlock { navController.navigate(AgentChatRoute) } },
                 onAgentLab = if (BuildConfig.DEBUG) {
                     { navController.navigate(AgentLabRoute) }
                 } else {

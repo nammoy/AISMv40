@@ -58,6 +58,7 @@ fun DashboardScreen(
     onCheckInHistory: () -> Unit,
     onLoggedOut: () -> Unit,
     onAgentLab: (() -> Unit)? = null,
+    onAskAgent: () -> Unit = {},
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
 
@@ -68,6 +69,7 @@ fun DashboardScreen(
                 onSeeAllFolders = onSeeAllFolders,
                 onNotifications = onNotifications,
                 onIndustry = onIndustry,
+                onAskAgent = onAskAgent,
             )
 
             else -> ProfileScreen(
