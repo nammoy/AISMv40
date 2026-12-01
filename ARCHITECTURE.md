@@ -44,9 +44,9 @@ end-to-end flow, risks and every phase in detail) is in
 
 | Tier | Package | Role | Status |
 |---|---|---|---|
-| 1 · UI | `tier1_ui` | Compose screens and ViewModels | Done (agent chat screen in Phase 1, week 5) |
+| 1 · UI | `tier1_ui` | Compose screens and ViewModels, the "Ask AI-ShieldMe" agent chat | Done |
 | 2 · Secure Data Vault | `tier2_vault` | Encrypted Room/SQLCipher DB (v7), repositories, `VaultGateway`, `TaskVault`, data categories, local accounts | Done |
-| 3 · AI Negotiator | `tier3_negotiator` | Orchestrator, policy engine and gate, router, agents, workflows, Gemini Nano runtime | In progress (Phase 1, weeks 1–4 done) |
+| 3 · AI Negotiator | `tier3_negotiator` | Orchestrator, policy engine and gate, router, agents, workflows, Gemini Nano runtime | Phase 1 done (read-only Healthcare assistant); Phase 2 next |
 | 4 · Vendor Interaction | `tier4_vendor` | Verification, connectors, OCR, outbound requests | Interface only |
 
 **Rules every tier follows**
@@ -66,7 +66,7 @@ end-to-end flow, risks and every phase in detail) is in
 | Phase | Scope | Status |
 |---|---|---|
 | 0 | Foundation: package rename, encrypted vault, `VaultGateway`, data categories, Tier 3/4 interfaces | ✅ Done |
-| 1 | Tier 3 core: a read-only Healthcare assistant | 🔄 In progress (weeks 1–4 of 5 done) |
+| 1 | Tier 3 core: a read-only Healthcare assistant | ✅ Done (exit check passed on a Pixel 10 Pro XL, 2026-11-30) |
 | 2 | All four agents, workflow engine, approval sheet, on-device OCR | ⏳ Not started |
 | 3 | Tier 4 foundation: connector SPI, verification, outbox, first FHIR connector | ⏳ Not started |
 | 4 | Outbound negotiation workflows across all four industries | ⏳ Not started |
@@ -79,7 +79,7 @@ end-to-end flow, risks and every phase in detail) is in
 | 2 | Router: `IntentSchema`, `RuleRouter`, ~100-phrase accuracy test set | ✅ Done (commit `fd13e75`) |
 | 3 | LLM runtime: `NanoRuntime`, `JsonGuard`, `NanoRouter`, fallback when Nano is unavailable | ✅ Done (commit `e7eb611`) |
 | 4 | Healthcare agent: appointments, medications, allergies, doctors | ✅ Done (commit `29354e6`) |
-| 5 | Agent chat screen and on-device exit check | ⏳ |
+| 5 | Agent chat screen and on-device exit check | ✅ Done |
 
 **Phase 1 exit:** routing accuracy ≥ 90% on a fixed phrase set, every answer has an audit row, and
 nothing leaves the device.
@@ -148,6 +148,14 @@ nothing leaves the device.
   Still exactly one audit row per answer.
 - Agent Lab can add and remove fictional sample health data (marked "(sample)"; real records untouched).
 - 241 unit tests pass; verified on a Pixel 10 Pro XL with sample data.
+
+**Phase 1, week 5: chat screen and exit check**
+- "Ask AI-ShieldMe" on the Home screen opens the agent chat after the vault is unlocked. Each answer
+  shows where it came from; suggestion chips help first-time use.
+- Exit check on a Pixel 10 Pro XL (`Phase1ExitDeviceTest`, real router, orchestrator, gate and agent,
+  in-memory vault with sample data): 115/115 questions answered, exactly one audit row each, and
+  0 bytes sent or received by the app while answering. Fixed-set routing accuracy 104/104.
+- 245 unit tests pass. **Phase 1 is complete.**
 
 ---
 

@@ -318,6 +318,16 @@ release (R8) builds succeed.
 | Sample data | `tier2_vault/dev/HealthSampleData.kt`: fictional doctors, appointments, medications and allergies relative to today, used from the debug Agent Lab; Remove deletes only rows marked as samples |
 | Tests | `HealthcareAgentTest` (answers, consent masking, denied categories never read, one audit row end to end, sample data), `TimeRangesTest` |
 
+**Week 5 status:** done. **Phase 1 exit criteria met** on a Pixel 10 Pro XL (2026-11-30).
+
+| Item | Where |
+|---|---|
+| Chat screen | `tier1_ui/feature/agent/`: `AgentChatScreen`, `AgentChatViewModel` (talks only to `NegotiatorFacade`; shows provenance; answers a task's question with the next message). Opened from the Home card after the vault unlocks |
+| Exit check | `androidTest/.../tier3_negotiator/Phase1ExitDeviceTest.kt`: 115 phrases through the real stack with an in-memory sample vault |
+| Routing accuracy (>= 90%) | 104/104 on the fixed set; 10/11 on the hard set (`RouterDeviceAccuracyTest`) |
+| Every answer audited | 115 questions, 115 `ai_request_log` rows, exactly one each |
+| Nothing leaves the device | 0 bytes sent and 0 received by the app while answering (`TrafficStats`) |
+
 ### Phase 2: All four agents and local workflows
 
 - Banking, Retail and Insurance agents (read-only Q&A plus local actions).
