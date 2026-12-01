@@ -171,7 +171,19 @@ nothing leaves the device.
 - Code: `tier4_vendor/fhir/FhirFileReader`, `tier2_vault/healthimport/` (`HealthImportDraft`,
   `HealthRecordImporter`), `tier1_ui/feature/healthimport/`. A fictional demo export is in
   `app/src/test/resources/fhir/demo-patient-bundle.json`. 259 unit tests pass.
-- Next: C-CDA (.xml) summaries, which many MyChart downloads use (tracker 1.22).
+- C-CDA (.xml) summaries and portal .zip downloads are supported too (1.22, below).
+
+**AISMv4, 1.22: importing C-CDA health summaries**
+- The import also reads C-CDA / CCD summaries (.xml), the file many MyChart "download my record" options give, and
+  .zip downloads (several summaries in one ZIP are merged; stylesheets and index files are ignored).
+- Reads the care team, allergies (reaction, severity), medications (dose, timing, status, prescriber, RxNorm),
+  problems, past visits, planned appointments and vital signs (blood pressure as one reading). Lab results and
+  immunizations are listed as not imported yet.
+- No schema change: each item links to its own C-CDA entry (so re-importing adds nothing), the whole document
+  is kept once as a `ClinicalDocument` source record, vital signs go into `vital_sign` and drug codes into
+  `medication`. DTDs and external entities are refused; ZIP sizes are limited.
+- Code: `tier4_vendor/ccda/CcdaFileReader`, `tier4_vendor/HealthRecordFiles`. Demo summary:
+  `app/src/test/resources/ccda/demo-health-summary.xml`. 277 unit tests pass; verified on a Pixel 10 Pro XL.
 
 ---
 

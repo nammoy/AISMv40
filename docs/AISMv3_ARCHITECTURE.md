@@ -338,6 +338,15 @@ release (R8) builds succeed.
 | Screen | `tier1_ui/feature/healthimport/`: choose file, check patient, untick items, save, then ask the chat |
 | Tests | `FhirFileReaderTest`, `HealthRecordImporterTest` (incl. the Healthcare agent answering from imported records), demo file `test/resources/fhir/demo-patient-bundle.json` |
 
+**AISMv4, 1.22: C-CDA summary import** (commit `4625c8b`). Same review and save steps as FHIR; no schema change.
+
+| Item | Where |
+|---|---|
+| Reader | `tier4_vendor/ccda/CcdaFileReader.kt`: sections by LOINC (48765-2 allergies, 10160-0 medications, 11450-4 problems, 46240-8 encounters, 18776-5 plan of treatment, 8716-3 vital signs); care team from the header; narrative references resolved; negated entries left out; DTD/XXE refused |
+| File front door | `tier4_vendor/HealthRecordFiles.kt`: ZIP (size-limited; several summaries merged by entry id), C-CDA XML or FHIR JSON |
+| Storage | Existing tables. Per-item provenance `CDA:<kind>` records keyed by the entry's CDA id (hash if none), the whole document once as `ClinicalDocument`; `vital_sign`; `medication.drug_code` |
+| Tests | `CcdaFileReaderTest`, `HealthRecordFilesTest`, `HealthRecordImporterCcdaTest` with `test/resources/ccda/demo-health-summary.xml` |
+
 ### Phase 2: All four agents and local workflows
 
 - Banking, Retail and Insurance agents (read-only Q&A plus local actions).
