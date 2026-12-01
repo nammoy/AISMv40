@@ -11,7 +11,7 @@ is being built in Phase 1, and Tier 4 follows in later phases (section 6). Curre
 
 | | |
 |---|---|
-| Repository | `https://github.com/nammoy/AISMv30` (private), local `D:\AISMv3`, package `com.app.aisheildme.namtran` |
+| Repository | `https://github.com/nammoy/AISMv40` (private), local `C:\AISMv40`, code package `com.app.aisheildme.namtran`, Android ID `com.app.aisheildme.namtran.v4`. Continues AISMv3 (`nammoy/AISMv30`, frozen at `497c598`) |
 | Platform | Android, Kotlin, Jetpack Compose, Hilt, Room on SQLite, min API 26 |
 | On-device model | Gemini Nano through ML Kit GenAI Prompt API (`com.google.mlkit:genai-prompt`) |
 | Industries | Healthcare, Banking, Retail, Insurance |

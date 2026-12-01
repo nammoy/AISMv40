@@ -27,7 +27,9 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.app.aisheildme.namtran"
+        // AISMv4 has its own Android ID so it installs beside AISMv3 (com.app.aisheildme.namtran),
+        // with its own separate vault. Code packages are unchanged.
+        applicationId = "com.app.aisheildme.namtran.v4"
         minSdk = 26
         targetSdk = 35
         versionCode = 1

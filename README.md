@@ -25,7 +25,7 @@ Clone the repository (or unzip the copy you were given):
 
 ```sh
 git clone <repository-url>
-cd AISMv3
+cd AISMv40
 ```
 
 ---

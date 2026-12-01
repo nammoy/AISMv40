@@ -1,6 +1,6 @@
-# AISMv3 Architecture
+# AISMv4 Architecture
 
-AISMv3 (AI-ShieldMe) is a personal AI agent that runs entirely on an Android phone. It keeps the
+AISMv4 (AI-ShieldMe) is a personal AI agent that runs entirely on an Android phone. It keeps the
 user's healthcare, banking, retail and insurance records in an encrypted on-device vault and uses
 Gemini Nano for reasoning. **It does not rely on any external server:** sign-in, the vault, the
 policy engine and the AI all run on the device, and no personal data leaves it unless the user's
@@ -13,7 +13,9 @@ end-to-end flow, risks and every phase in detail) is in
 | | |
 |---|---|
 | Owner | Nam Tran, all rights reserved (see [`LICENSE`](LICENSE)) |
-| Repository | `github.com/nammoy/AISMv30` (private), branch `main` |
+| Repository | `github.com/nammoy/AISMv40` (private), branch `main`, local `C:\AISMv40` |
+| Based on | AISMv3 after Phase 1 and the FHIR import (`nammoy/AISMv30`, commit `497c598`). AISMv3 is kept frozen; new work happens here |
+| Android ID | `com.app.aisheildme.namtran.v4`: installs beside AISMv3 with its own separate vault |
 | Package | `com.app.aisheildme.namtran` |
 | Platform | Android, Kotlin, Jetpack Compose, Hilt, Room + SQLCipher, min API 26 |
 | On-device model | Gemini Nano through the ML Kit GenAI Prompt API |

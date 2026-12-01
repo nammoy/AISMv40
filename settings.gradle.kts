@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "AISMv3"
+rootProject.name = "AISMv4"
 include(":app")
