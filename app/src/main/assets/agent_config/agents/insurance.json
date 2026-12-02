@@ -1,0 +1,53 @@
+{
+  "agent": {
+    "code": "INSURANCE",
+    "display_name": "Insurance",
+    "description": "Coverage, covered visits and claims from the stored policies",
+    "vault_domains": ["INSURANCE"],
+    "sort_order": 4
+  },
+  "intents": [
+    {
+      "name": "COVERAGE_SUMMARY",
+      "description": "what the user's insurance plan covers: deductible, copays, premium",
+      "terms": {
+        "all": [[
+          "cover*", "deductible*", "copay*", "co pay", "premium*", "benefit*", "health plan",
+          "policy", "insurance plan", "out of pocket"
+        ]]
+      }
+    },
+    {
+      "name": "VISIT_COVERED",
+      "description": "whether insurance covers a specific visit, test or treatment",
+      "terms": {
+        "all": [
+          ["cover*", "pay for", "pays for"],
+          ["@COVERED_SERVICE"]
+        ],
+        "any": ["insurance", "plan"]
+      }
+    },
+    {
+      "name": "CLAIM_STATUS",
+      "description": "the status of an insurance claim",
+      "terms": {
+        "all": [
+          ["claim*"],
+          ["status", "track*", "approved", "denied", "update*", "paid", "processed", "was my"]
+        ]
+      }
+    },
+    {
+      "name": "FILE_CLAIM",
+      "description": "file a new insurance claim",
+      "read_only": false,
+      "terms": {
+        "all": [
+          ["claim*"],
+          ["file", "submit", "make", "start", "new", "open"]
+        ]
+      }
+    }
+  ]
+}

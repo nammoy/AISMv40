@@ -1,0 +1,11 @@
+{
+  "config_version": 1,
+  "files": [
+    "vocabularies.json",
+    "agents/healthcare.json",
+    "agents/banking.json",
+    "agents/retail.json",
+    "agents/insurance.json",
+    "prompts/router.json"
+  ]
+}

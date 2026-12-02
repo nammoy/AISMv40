@@ -1,0 +1,20 @@
+{
+  "vocabularies": {
+    "APPOINTMENT": ["appointment*", "appt*", "visit*", "checkup*", "check up"],
+    "SEE_DOCTOR": ["see dr", "see doctor", "see the doctor", "see a doctor", "see the dentist"],
+    "DOCTOR": [
+      "doctor*", "dr", "physician*", "specialist*", "dentist*", "cardiologist*", "dermatologist*",
+      "pcp", "care team"
+    ],
+    "BOOK": ["book", "schedule", "reschedule", "make", "set up", "arrange", "need to see", "want to see"],
+    "DISPUTE": ["dispute*", "contest*", "fraud*", "chargeback*", "money back", "report a"],
+    "TIME": [
+      "today", "tomorrow", "yesterday", "this week", "next week", "last week", "this month",
+      "next month", "last month"
+    ],
+    "COVERED_SERVICE": [
+      "visit*", "mri", "therapy", "urgent care", "er", "surgery", "x ray", "xray", "treatment*",
+      "procedure*", "test*", "physical", "dentist", "scan*", "shot*", "vaccin*"
+    ]
+  }
+}

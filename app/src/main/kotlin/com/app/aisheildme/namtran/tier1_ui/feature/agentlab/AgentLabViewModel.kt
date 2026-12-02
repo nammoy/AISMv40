@@ -10,6 +10,10 @@ import com.app.aisheildme.namtran.tier2_vault.gateway.VaultGateway
 import com.app.aisheildme.namtran.tier3_negotiator.NegotiatorFacade
 import com.app.aisheildme.namtran.tier3_negotiator.TaskUpdate
 import com.app.aisheildme.namtran.tier3_negotiator.UserInput
+import com.app.aisheildme.namtran.tier3_negotiator.config.AgentCatalogProvider
+import com.app.aisheildme.namtran.tier3_negotiator.config.CatalogIssue
+import com.app.aisheildme.namtran.tier3_negotiator.config.LoadedCatalog
+import com.app.aisheildme.namtran.tier3_negotiator.config.seed.AgentConfigSeeder
 import com.app.aisheildme.namtran.tier3_negotiator.orchestrator.CurrentUser
 import com.app.aisheildme.namtran.tier3_negotiator.router.IntentRouter
 import com.app.aisheildme.namtran.tier3_negotiator.router.IntentSchema
@@ -39,6 +43,7 @@ class AgentLabViewModel @Inject constructor(
     private val currentUser: CurrentUser,
     private val ai: OnDeviceAi,
     private val sampleData: HealthSampleData,
+    private val catalogs: AgentCatalogProvider,
 ) : ViewModel() {
 
     /** What the router returned for one sentence, plus what the schema says about it. */
@@ -77,6 +82,12 @@ class AgentLabViewModel @Inject constructor(
         val hasSampleData: Boolean? = null,
         val sampleMessage: String? = null,
         val sampleBusy: Boolean = false,
+        /** Agent framework configuration (Phase 2): a one-line summary and any problems found. */
+        val catalogSummary: String = "Loading agent configuration…",
+        val catalogIssues: List<String> = emptyList(),
+        /** Null while loading; false when there is at least one error. */
+        val catalogOk: Boolean? = null,
+        val catalogBusy: Boolean = false,
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -88,6 +99,40 @@ class AgentLabViewModel @Inject constructor(
         viewModelScope.launch { refreshAudit() }
         viewModelScope.launch { refreshNano() }
         viewModelScope.launch { refreshSample() }
+        viewModelScope.launch { showCatalog(catalogs.get()) }
+    }
+
+    /** Checks the seed files again and rebuilds the configuration database if they changed. */
+    fun reloadCatalog() {
+        if (_state.value.catalogBusy) return
+        _state.update { it.copy(catalogBusy = true) }
+        viewModelScope.launch {
+            try {
+                showCatalog(catalogs.reload())
+            } finally {
+                _state.update { it.copy(catalogBusy = false) }
+            }
+        }
+    }
+
+    private fun showCatalog(loaded: LoadedCatalog) {
+        val catalog = loaded.catalog
+        val enabled = catalog.agents.count { it.enabled }
+        val summary = "Config v${catalog.configVersion}: $enabled of ${catalog.agents.size} agents on, " +
+            "${catalog.intents.size} intents, ${catalog.fewShot.size} examples, ${catalog.tools.size} tools, " +
+            "${catalog.prompts.size} prompts, ${catalog.workflows.size} workflows, ${catalog.policyRules.size} rules"
+        val seed = when (loaded.seed) {
+            null -> " (seed files not loaded)"
+            is AgentConfigSeeder.Outcome.Rebuilt -> " (rebuilt from seed files)"
+            is AgentConfigSeeder.Outcome.UpToDate -> ""
+        }
+        _state.update {
+            it.copy(
+                catalogSummary = summary + seed,
+                catalogIssues = loaded.issues.map(CatalogIssue::toString),
+                catalogOk = loaded.errors.isEmpty(),
+            )
+        }
     }
 
     /** Adds made-up doctors, appointments, medications and allergies to the signed-in user's vault. */

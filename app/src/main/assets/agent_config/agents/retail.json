@@ -1,0 +1,52 @@
+{
+  "agent": {
+    "code": "RETAIL",
+    "display_name": "Retail",
+    "description": "Orders, deliveries, purchases and returns",
+    "vault_domains": ["PURCHASE", "RETAIL"],
+    "sort_order": 3
+  },
+  "intents": [
+    {
+      "name": "TRACK_ORDER",
+      "description": "where an order or package is",
+      "terms": {
+        "all": [
+          ["order", "package*", "parcel*", "delivery", "deliveries", "shipped", "shipment*", "arrive*"],
+          ["where", "track*", "when", "status", "shipped", "arrive*", "yet", "eta"]
+        ],
+        "none": ["return*", "refund*"]
+      },
+      "examples": [
+        { "text": "my parcel never came", "confidence": 0.85 }
+      ]
+    },
+    {
+      "name": "RECENT_PURCHASES",
+      "description": "what the user bought recently",
+      "slots": ["time_range"],
+      "terms": {
+        "all": [["bought", "buy", "purchase*", "receipt*", "orders", "order history"]],
+        "none": ["return*", "refund*"]
+      }
+    },
+    {
+      "name": "RETURN_WINDOW",
+      "description": "whether an item can still be returned, and until when",
+      "terms": {
+        "all": [
+          ["return*", "returnable"],
+          ["still", "window", "how long", "can i", "deadline", "last day", "returnable"]
+        ]
+      }
+    },
+    {
+      "name": "START_RETURN",
+      "description": "start a return or ask for a refund",
+      "read_only": false,
+      "terms": {
+        "all": [["return*", "send back", "refund*"]]
+      }
+    }
+  ]
+}

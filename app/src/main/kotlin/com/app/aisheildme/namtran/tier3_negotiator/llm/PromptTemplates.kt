@@ -36,7 +36,7 @@ object PromptTemplates {
         "FILE_CLAIM" to "file a new insurance claim",
     )
 
-    private val SLOT_HELP = mapOf(
+    internal val SLOT_HELP = mapOf(
         Slot.TIME_RANGE to "time_range: one of today, tomorrow, yesterday, this_week, next_week, last_week, this_month, next_month, last_month",
         Slot.DOCTOR_NAME to "doctor_name: the doctor's surname only, e.g. Patel",
     )
@@ -52,7 +52,7 @@ object PromptTemplates {
      * Worked examples. They are deliberately different from the test phrase sets, so the accuracy
      * numbers measure generalization rather than memorized answers.
      */
-    private val EXAMPLES = listOf(
+    internal val EXAMPLES = listOf(
         "can you get me in with a dentist" to """{"intent":"BOOK_APPOINTMENT","slots":{},"confidence":0.9}""",
         "who is my skin doctor and what's their number" to """{"intent":"LIST_DOCTORS","slots":{},"confidence":0.85}""",
         "what's left in checking" to """{"intent":"ACCOUNT_BALANCE","slots":{},"confidence":0.9}""",

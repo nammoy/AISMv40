@@ -1,0 +1,59 @@
+{
+  "agent": {
+    "code": "BANKING",
+    "display_name": "Banking",
+    "description": "Spending, balances, subscriptions and charges from bank, bookkeeping and credit data",
+    "vault_domains": ["BANKING", "QBO", "CREDIT_KARMA"],
+    "sort_order": 2
+  },
+  "intents": [
+    {
+      "name": "SPENDING_SUMMARY",
+      "description": "how much the user spent, or on what",
+      "slots": ["time_range"],
+      "terms": {
+        "all": [["spend*", "spent", "expense*", "money going", "where is my money"]]
+      }
+    },
+    {
+      "name": "ACCOUNT_BALANCE",
+      "description": "how much money is in the user's bank accounts",
+      "terms": {
+        "all": [["balance*", "how much money", "how much is in", "money do i have"]],
+        "any": ["account*", "bank", "checking", "savings"]
+      },
+      "examples": [
+        { "text": "what's left in checking", "confidence": 0.9 }
+      ]
+    },
+    {
+      "name": "LIST_SUBSCRIPTIONS",
+      "description": "recurring payments and subscriptions",
+      "terms": {
+        "all": [[
+          "subscription*", "recurring", "streaming", "netflix", "spotify", "hulu", "membership*",
+          "paying for", "pay for"
+        ]]
+      }
+    },
+    {
+      "name": "EXPLAIN_CHARGE",
+      "description": "what a specific charge or transaction was",
+      "slots": ["time_range"],
+      "terms": {
+        "all": [["charge*", "charged", "transaction*", "payment*"]],
+        "any": ["what", "explain", "why", "recognize", "dont recognize"],
+        "none": ["@DISPUTE", "recurring", "subscription*", "monthly"]
+      }
+    },
+    {
+      "name": "DISPUTE_CHARGE",
+      "description": "dispute a charge or report fraud",
+      "slots": ["time_range"],
+      "read_only": false,
+      "terms": {
+        "all": [["@DISPUTE"]]
+      }
+    }
+  ]
+}

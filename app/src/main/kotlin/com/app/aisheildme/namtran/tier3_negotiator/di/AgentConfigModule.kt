@@ -1,0 +1,38 @@
+package com.app.aisheildme.namtran.tier3_negotiator.di
+
+import android.content.Context
+import androidx.room.Room
+import com.app.aisheildme.namtran.tier3_negotiator.config.AgentCatalogProvider
+import com.app.aisheildme.namtran.tier3_negotiator.config.AgentCatalogValidator
+import com.app.aisheildme.namtran.tier3_negotiator.config.db.AgentConfigDatabase
+import com.app.aisheildme.namtran.tier3_negotiator.config.seed.AssetConfigSource
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import javax.inject.Singleton
+
+/** The agent framework's configuration database and catalog (Phase 2, step 2.0a). */
+@Module
+@InstallIn(SingletonComponent::class)
+object AgentConfigModule {
+
+    @Provides
+    @Singleton
+    fun provideAgentConfigDatabase(@ApplicationContext context: Context): AgentConfigDatabase =
+        Room.databaseBuilder(context, AgentConfigDatabase::class.java, AgentConfigDatabase.NAME)
+            // Safe here, unlike the vault: everything in it is rebuilt from the APK's seed files.
+            .fallbackToDestructiveMigration(dropAllTables = true)
+            .build()
+
+    @Provides
+    @Singleton
+    fun provideAgentCatalogProvider(@ApplicationContext context: Context, db: AgentConfigDatabase): AgentCatalogProvider =
+        AgentCatalogProvider(
+            dao = db.dao(),
+            source = AssetConfigSource(context),
+            // No compiled tools or escape-hatch handlers are bound until step 2.0c.
+            validator = AgentCatalogValidator(toolImplKeys = null, handlerKeys = emptySet()),
+        )
+}

@@ -76,7 +76,8 @@ class RuleRouter @Inject constructor() : IntentRouter {
             "procedure*", "test*", "physical", "dentist", "scan*", "shot*", "vaccin*",
         )
 
-        private val RULES: List<Rule> = listOf(
+        /** Internal so AgentCatalogParityTest can check the seed files match (until step 2.0b). */
+        internal val RULES: List<Rule> = listOf(
             // Healthcare
             Rule(
                 Healthcare.NEXT_APPOINTMENT,
@@ -196,7 +197,7 @@ class RuleRouter @Inject constructor() : IntentRouter {
         private fun terms(vararg values: String): Set<String> = values.toSet()
 
         /** One intent's matching rule. */
-        private class Rule(
+        internal class Rule(
             val intent: IntentSpec,
             val all: List<Set<String>>,
             val any: Set<String> = emptySet(),

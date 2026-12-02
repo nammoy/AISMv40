@@ -1,0 +1,644 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 1,
+    "identityHash": "ba1c8ab541f48069b73b9a4da971ed65",
+    "entities": [
+      {
+        "tableName": "config_meta",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`meta_key` TEXT NOT NULL, `meta_value` TEXT NOT NULL, PRIMARY KEY(`meta_key`))",
+        "fields": [
+          {
+            "fieldPath": "meta_key",
+            "columnName": "meta_key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "meta_value",
+            "columnName": "meta_value",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "meta_key"
+          ]
+        }
+      },
+      {
+        "tableName": "agent_registry",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`agent_code` TEXT NOT NULL, `display_name` TEXT NOT NULL, `description` TEXT NOT NULL, `vault_domains` TEXT NOT NULL, `handler_key` TEXT, `enabled` INTEGER NOT NULL, `sort_order` INTEGER NOT NULL, PRIMARY KEY(`agent_code`))",
+        "fields": [
+          {
+            "fieldPath": "agent_code",
+            "columnName": "agent_code",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "display_name",
+            "columnName": "display_name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "description",
+            "columnName": "description",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "vault_domains",
+            "columnName": "vault_domains",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "handler_key",
+            "columnName": "handler_key",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "enabled",
+            "columnName": "enabled",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sort_order",
+            "columnName": "sort_order",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "agent_code"
+          ]
+        }
+      },
+      {
+        "tableName": "intent_registry",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`intent_code` TEXT NOT NULL, `agent_code` TEXT NOT NULL, `name` TEXT NOT NULL, `description` TEXT NOT NULL, `slots` TEXT NOT NULL, `read_only` INTEGER NOT NULL, `workflow_code` TEXT, `enabled` INTEGER NOT NULL, `sort_order` INTEGER NOT NULL, PRIMARY KEY(`intent_code`), FOREIGN KEY(`agent_code`) REFERENCES `agent_registry`(`agent_code`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "intent_code",
+            "columnName": "intent_code",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "agent_code",
+            "columnName": "agent_code",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "description",
+            "columnName": "description",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "slots",
+            "columnName": "slots",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "read_only",
+            "columnName": "read_only",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "workflow_code",
+            "columnName": "workflow_code",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "enabled",
+            "columnName": "enabled",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sort_order",
+            "columnName": "sort_order",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "intent_code"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_intent_registry_agent_code_name",
+            "unique": true,
+            "columnNames": [
+              "agent_code",
+              "name"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_intent_registry_agent_code_name` ON `${TABLE_NAME}` (`agent_code`, `name`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "agent_registry",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "agent_code"
+            ],
+            "referencedColumns": [
+              "agent_code"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "intent_examples",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`example_id` INTEGER NOT NULL, `intent_code` TEXT, `kind` TEXT NOT NULL, `group_no` INTEGER, `text` TEXT NOT NULL, `expected_slots` TEXT, `confidence` REAL, PRIMARY KEY(`example_id`), FOREIGN KEY(`intent_code`) REFERENCES `intent_registry`(`intent_code`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "example_id",
+            "columnName": "example_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "intent_code",
+            "columnName": "intent_code",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "kind",
+            "columnName": "kind",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "group_no",
+            "columnName": "group_no",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "text",
+            "columnName": "text",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "expected_slots",
+            "columnName": "expected_slots",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "confidence",
+            "columnName": "confidence",
+            "affinity": "REAL"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "example_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_intent_examples_intent_code",
+            "unique": false,
+            "columnNames": [
+              "intent_code"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_intent_examples_intent_code` ON `${TABLE_NAME}` (`intent_code`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "intent_registry",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "intent_code"
+            ],
+            "referencedColumns": [
+              "intent_code"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "tool_registry",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`tool_code` TEXT NOT NULL, `kind` TEXT NOT NULL, `description` TEXT NOT NULL, `vault_domain` TEXT, `data_categories` TEXT NOT NULL, `side_effect` TEXT NOT NULL, `requires_approval` INTEGER NOT NULL, `input_schema` TEXT NOT NULL, `output_schema` TEXT NOT NULL, `impl_key` TEXT NOT NULL, `enabled` INTEGER NOT NULL, PRIMARY KEY(`tool_code`))",
+        "fields": [
+          {
+            "fieldPath": "tool_code",
+            "columnName": "tool_code",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "kind",
+            "columnName": "kind",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "description",
+            "columnName": "description",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "vault_domain",
+            "columnName": "vault_domain",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "data_categories",
+            "columnName": "data_categories",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "side_effect",
+            "columnName": "side_effect",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "requires_approval",
+            "columnName": "requires_approval",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "input_schema",
+            "columnName": "input_schema",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "output_schema",
+            "columnName": "output_schema",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "impl_key",
+            "columnName": "impl_key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "enabled",
+            "columnName": "enabled",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "tool_code"
+          ]
+        }
+      },
+      {
+        "tableName": "agent_tool_mapping",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`agent_code` TEXT NOT NULL, `tool_code` TEXT NOT NULL, `allowed_purposes` TEXT NOT NULL, `max_calls_per_task` INTEGER NOT NULL, PRIMARY KEY(`agent_code`, `tool_code`), FOREIGN KEY(`agent_code`) REFERENCES `agent_registry`(`agent_code`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`tool_code`) REFERENCES `tool_registry`(`tool_code`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "agent_code",
+            "columnName": "agent_code",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "tool_code",
+            "columnName": "tool_code",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "allowed_purposes",
+            "columnName": "allowed_purposes",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "max_calls_per_task",
+            "columnName": "max_calls_per_task",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "agent_code",
+            "tool_code"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_agent_tool_mapping_tool_code",
+            "unique": false,
+            "columnNames": [
+              "tool_code"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_agent_tool_mapping_tool_code` ON `${TABLE_NAME}` (`tool_code`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "agent_registry",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "agent_code"
+            ],
+            "referencedColumns": [
+              "agent_code"
+            ]
+          },
+          {
+            "table": "tool_registry",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "tool_code"
+            ],
+            "referencedColumns": [
+              "tool_code"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "prompt_templates",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`template_code` TEXT NOT NULL, `version` INTEGER NOT NULL, `agent_code` TEXT, `purpose` TEXT NOT NULL, `body` TEXT NOT NULL, `temperature` REAL NOT NULL, `max_output_tokens` INTEGER NOT NULL, `output_schema` TEXT, `active` INTEGER NOT NULL, PRIMARY KEY(`template_code`, `version`), FOREIGN KEY(`agent_code`) REFERENCES `agent_registry`(`agent_code`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "template_code",
+            "columnName": "template_code",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "version",
+            "columnName": "version",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "agent_code",
+            "columnName": "agent_code",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "purpose",
+            "columnName": "purpose",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "body",
+            "columnName": "body",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "temperature",
+            "columnName": "temperature",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "max_output_tokens",
+            "columnName": "max_output_tokens",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "output_schema",
+            "columnName": "output_schema",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "active",
+            "columnName": "active",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "template_code",
+            "version"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_prompt_templates_agent_code",
+            "unique": false,
+            "columnNames": [
+              "agent_code"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_prompt_templates_agent_code` ON `${TABLE_NAME}` (`agent_code`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "agent_registry",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "agent_code"
+            ],
+            "referencedColumns": [
+              "agent_code"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "workflow_steps",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`workflow_code` TEXT NOT NULL, `step_no` INTEGER NOT NULL, `step_type` TEXT NOT NULL, `tool_code` TEXT, `prompt_code` TEXT, `input_map` TEXT NOT NULL, `output_key` TEXT, `condition` TEXT, `on_fail` TEXT NOT NULL, `next_step` INTEGER, PRIMARY KEY(`workflow_code`, `step_no`), FOREIGN KEY(`tool_code`) REFERENCES `tool_registry`(`tool_code`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "fields": [
+          {
+            "fieldPath": "workflow_code",
+            "columnName": "workflow_code",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "step_no",
+            "columnName": "step_no",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "step_type",
+            "columnName": "step_type",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "tool_code",
+            "columnName": "tool_code",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "prompt_code",
+            "columnName": "prompt_code",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "input_map",
+            "columnName": "input_map",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "output_key",
+            "columnName": "output_key",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "condition",
+            "columnName": "condition",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "on_fail",
+            "columnName": "on_fail",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "next_step",
+            "columnName": "next_step",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "workflow_code",
+            "step_no"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_workflow_steps_tool_code",
+            "unique": false,
+            "columnNames": [
+              "tool_code"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_workflow_steps_tool_code` ON `${TABLE_NAME}` (`tool_code`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "tool_registry",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "tool_code"
+            ],
+            "referencedColumns": [
+              "tool_code"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "policy_rules",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`rule_code` TEXT NOT NULL, `scope_type` TEXT NOT NULL, `scope_value` TEXT NOT NULL, `effect` TEXT NOT NULL, `params` TEXT NOT NULL, `priority` INTEGER NOT NULL, `reason` TEXT NOT NULL, `enabled` INTEGER NOT NULL, PRIMARY KEY(`rule_code`))",
+        "fields": [
+          {
+            "fieldPath": "rule_code",
+            "columnName": "rule_code",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "scope_type",
+            "columnName": "scope_type",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "scope_value",
+            "columnName": "scope_value",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "effect",
+            "columnName": "effect",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "params",
+            "columnName": "params",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "priority",
+            "columnName": "priority",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "reason",
+            "columnName": "reason",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "enabled",
+            "columnName": "enabled",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "rule_code"
+          ]
+        }
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'ba1c8ab541f48069b73b9a4da971ed65')"
+    ]
+  }
+}

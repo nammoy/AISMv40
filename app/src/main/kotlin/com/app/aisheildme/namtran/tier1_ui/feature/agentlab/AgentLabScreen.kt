@@ -90,6 +90,16 @@ fun AgentLabScreen(
             }
 
             item {
+                CatalogRow(
+                    ok = state.catalogOk,
+                    summary = state.catalogSummary,
+                    issues = state.catalogIssues,
+                    busy = state.catalogBusy,
+                    onReload = viewModel::reloadCatalog,
+                )
+            }
+
+            item {
                 SampleDataRow(
                     hasSample = state.hasSampleData,
                     message = state.sampleMessage,
@@ -167,6 +177,40 @@ private fun NanoStatusRow(
         }
     }
 }
+
+/** The agent framework's configuration: what was loaded from the seed files, and any problems. */
+@Composable
+private fun CatalogRow(
+    ok: Boolean?,
+    summary: String,
+    issues: List<String>,
+    busy: Boolean,
+    onReload: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Tag("CONFIG", when (ok) { true -> AppColors.Success; false -> AppColors.Error; null -> Color.Gray })
+            Text(summary, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+            if (busy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+            else TextButton(onClick = onReload) { Text("Reload") }
+        }
+        if (issues.isEmpty() && ok == true) {
+            Text("No problems found.", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+        }
+        issues.take(MAX_ISSUES).forEach { issue ->
+            Text(
+                issue,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (issue.startsWith("ERROR")) AppColors.Error else AppColors.Warning,
+            )
+        }
+        if (issues.size > MAX_ISSUES) {
+            Text("…and ${issues.size - MAX_ISSUES} more (see logcat, tag AgentCatalog)", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+        }
+    }
+}
+
+private const val MAX_ISSUES = 8
 
 /** Made-up health records for trying the Healthcare agent (debug builds only). */
 @Composable
