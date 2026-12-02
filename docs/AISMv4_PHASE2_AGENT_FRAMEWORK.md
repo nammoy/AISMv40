@@ -295,6 +295,10 @@ chat text
 
 No change to the router, orchestrator, policy engine, chat screen or other agents.
 
+**Planned (decided 2026-12-02):** Travel, Tax and Investment agents are recorded on the tracker as
+"New agents" (N.1 – N.3), to be built **after 2.3**, once Banking, Retail and Insurance have proven
+the framework. Each one's vault tables, data categories and data source are still open questions.
+
 ## 7. What stays in code
 
 `Slot` and its extractors · `DataCategory` and sensitivity · `PolicyEngine` and `PolicyGate` ·
