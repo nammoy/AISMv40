@@ -349,6 +349,9 @@ release (R8) builds succeed.
 
 ### Phase 2: All four agents and local workflows
 
+- **First: database-driven agent framework** (steps 2.0a – 2.0f). Agents, intents, tools, prompts,
+  workflows and business rules become registry tables, so new agents are added as configuration.
+  Design: [AISMv4_PHASE2_AGENT_FRAMEWORK.md](AISMv4_PHASE2_AGENT_FRAMEWORK.md).
 - Banking, Retail and Insurance agents (read-only Q&A plus local actions).
 - Workflow engine with ask-user steps and the **approval sheet**.
 - Local workflows: medication reminder set-up, spending summary, return-window alerts, coverage

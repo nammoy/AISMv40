@@ -1,0 +1,323 @@
+# AISMv4 Phase 2: Database-Driven Agent Framework
+
+Status: **design, approved for Phase 2** (2026-12-01). R.12 is deferred until after this work.
+
+## 1. Goal
+
+Today every agent is hand-built in Kotlin: intents live in `IntentSchema`, matching terms in
+`RuleRouter`, the Nano prompt in `PromptTemplates`, the vault reads and answer logic in
+`HealthcareAgent`, and the agent list in `DefaultHandlerRegistry`. Adding Banking, Retail and
+Insurance (Phase 2) the same way would mean editing all of these four more times.
+
+Phase 2 replaces that with **one generic engine driven by registry tables**. A new agent (Banking,
+Retail, Insurance now; Travel, Tax or Investment later) is added by registering rows:
+
+- the agent, its intents, and example phrases / matching terms;
+- the tools it may use, its prompts and its workflows;
+- any extra business rules.
+
+Kotlin code is needed only for **new tools** (a new vault query, a new local action, a new vendor
+call) and **new slot types**. The router, orchestrator, policy core and chat screen do not change.
+
+## 2. Principles
+
+1. **Security invariants stay in code.** The rules that make AI-ShieldMe safe are compiled Kotlin and
+   cannot be changed by any table row: nothing leaves the device while outbound is disabled; sharing
+   requires an ACTIVE connection and a consent row; RESTRICTED data always needs ASK_USER; every
+   answer passes `PolicyGate` and gets exactly one `ai_request_log` row; vendor/OCR/user text is
+   data, never instructions. Database `policy_rules` can only **tighten** a decision, never loosen it.
+2. **Configuration is not user data.** Registry tables describe the app. They ship inside the APK,
+   are versioned with the code, and are reviewed in pull requests. User data (consent, conversations,
+   execution history) stays in the encrypted vault.
+3. **Tools are code; the database only describes them.** A `tool_registry` row names a compiled
+   Kotlin `AgentTool` by key and declares what it reads and whether it has side effects. A row with
+   no matching implementation (or an implementation with no row) is a startup validation error.
+4. **No duplicates of existing tables.** `user_consent` is the existing `consent_rule`;
+   `execution_log` complements `ai_request_log` (policy audit) rather than replacing it.
+5. **Each step keeps today's behaviour.** Every migration step ends with the existing tests passing
+   unchanged (router accuracy 104/104, `HealthcareAgentTest`, `Phase1ExitDeviceTest`).
+
+## 3. Where each table lives
+
+| Table | Database | Notes |
+|---|---|---|
+| `agent_registry` | Agent config | |
+| `intent_registry` | Agent config | replaces `IntentSchema` |
+| `intent_examples` | Agent config | replaces the `RuleRouter` term lists and the Nano few-shot examples |
+| `tool_registry` | Agent config | describes compiled `AgentTool`s |
+| `agent_tool_mapping` | Agent config | |
+| `prompt_templates` | Agent config | replaces `PromptTemplates` text |
+| `workflow_steps` | Agent config | the Phase 2 "workflow DSL" (task 2.5) |
+| `policy_rules` | Agent config | tighten-only business rules |
+| `user_consent` | **Vault** | = existing `consent_rule`, plus one column |
+| `conversation_history` | **Vault** | new |
+| `execution_log` | **Vault** | new; linked to `ai_request_log` |
+
+### 3.1 Agent config database (`agent_config.db`)
+
+- Separate Room database `AgentConfigDatabase`, **not** part of the vault and not encrypted (it holds
+  no personal data). Excluded from backup like the rest of app data.
+- **Source of truth:** reviewable JSON seed files in `app/src/main/assets/agent_config/`
+  (`agents/healthcare.json`, `agents/banking.json`, …, `vocabularies.json`, `prompts/*.json`).
+  Each file carries a `config_version`.
+- **Loading:** `AgentConfigSeeder` rebuilds the database in one transaction on first launch and
+  whenever the bundled `config_version` differs from the stored one. Because it is fully rebuilt
+  from the APK, it needs no migrations and on-device edits do not survive an update.
+- **Read-only at runtime:** DAOs expose queries only; the seeder is the only writer.
+- **Shared vocabularies:** a seed file may reference `@APPOINTMENT`; the seeder expands it from
+  `vocabularies.json` before inserting, so the JSON stays DRY and the table stays flat.
+- **Validation** (`AgentCatalogValidator`, run after seeding and in a unit test over the real seed):
+  foreign keys resolve; every slot key exists in the `Slot` enum; every data-category code exists in
+  `DataCategory`; every enabled tool has a bound implementation and vice versa; prompt placeholders
+  are known; a `read_only` intent's workflow contains no tool with side effects; workflow step
+  numbers are contiguous and every `GOTO` target exists. An invalid agent is disabled and reported in
+  Agent Lab; the app does not crash.
+- At runtime the engine reads an immutable in-memory snapshot, `AgentCatalog`, built once from the
+  database, so routing never waits on disk.
+
+### 3.2 Vault changes (AppDatabase v7 → v8, auto-migration)
+
+Small, additive; existing data untouched.
+
+## 4. Table designs
+
+Types are SQLite affinities; `JSON` means TEXT holding JSON validated by the seeder.
+
+### 4.1 `agent_registry`
+
+| Column | Type | Notes |
+|---|---|---|
+| `agent_code` | TEXT PK | `HEALTHCARE`, `BANKING`, `RETAIL`, `INSURANCE`, later `TRAVEL` … |
+| `display_name` | TEXT | shown in chat and Agent Lab |
+| `description` | TEXT | used in the router prompt |
+| `vault_domains` | JSON | `VaultDomain`s this agent may ever touch (outer bound for policy) |
+| `handler_key` | TEXT NULL | null = generic engine; otherwise a Kotlin `TaskHandler` escape hatch |
+| `enabled` | INTEGER | 0/1 |
+| `sort_order` | INTEGER | |
+
+### 4.2 `intent_registry`
+
+| Column | Type | Notes |
+|---|---|---|
+| `intent_code` | TEXT PK | `BANKING.SPENDING_SUMMARY` |
+| `agent_code` | TEXT FK | |
+| `name` | TEXT | `SPENDING_SUMMARY` (what `Route.intent` carries today) |
+| `description` | TEXT | meaning given to Nano |
+| `slots` | JSON | slot keys, e.g. `["time_range"]`; must exist in the `Slot` enum |
+| `read_only` | INTEGER | read-only intents may not reach side-effecting tools |
+| `workflow_code` | TEXT | which `workflow_steps` run this intent |
+| `enabled` | INTEGER | |
+
+### 4.3 `intent_examples`
+
+One table for both deterministic matching and model examples.
+
+| Column | Type | Notes |
+|---|---|---|
+| `example_id` | INTEGER PK | |
+| `intent_code` | TEXT FK | |
+| `kind` | TEXT | `TERM_ALL`, `TERM_ANY`, `TERM_NONE` (rule router) or `FEW_SHOT` (Nano prompt) |
+| `group_no` | INTEGER | for `TERM_ALL`: terms in the same group are alternatives; every group must match |
+| `text` | TEXT | a term (`appointment*`, `see the doctor`) or a full example phrase |
+| `expected_slots` | JSON NULL | for `FEW_SHOT`: the slots the example should produce |
+
+`RuleRouter` builds its `Rule`s from the `TERM_*` rows with the same scoring and confidence as today.
+`PromptTemplates` takes its intent list and worked examples from `intent_registry` + `FEW_SHOT` rows.
+**Test phrases are not stored here.** They stay in `src/sharedTest` (`RouterPhraseSet`, hard set), so
+the evaluation set is never shipped and is kept separate from the examples, as it is today.
+
+### 4.4 `tool_registry`
+
+| Column | Type | Notes |
+|---|---|---|
+| `tool_code` | TEXT PK | `vault.health.appointments`, `vault.banking.transactions`, `local.notify.schedule`, `vendor.insurance.eligibility` |
+| `kind` | TEXT | `VAULT_READ`, `VAULT_WRITE`, `LOCAL_ACTION`, `VENDOR_REQUEST`, `LLM` |
+| `description` | TEXT | |
+| `vault_domain` | TEXT NULL | |
+| `data_categories` | JSON | `DataCategory` codes the tool reads or sends; used to build `DataNeeds` |
+| `side_effect` | TEXT | `NONE`, `LOCAL`, `OUTBOUND` |
+| `requires_approval` | INTEGER | forced to 1 for `OUTBOUND` by the validator |
+| `input_schema` / `output_schema` | JSON | argument and result shape; checked at each call |
+| `impl_key` | TEXT | Hilt `@IntoMap @StringKey` key of the Kotlin `AgentTool` |
+| `enabled` | INTEGER | |
+
+```kotlin
+interface AgentTool {
+    val key: String
+    /** Reads only categories in scope.consent.allowed; throws if asked for anything else. */
+    suspend fun invoke(scope: ToolScope, args: JsonObject): ToolResult
+}
+```
+
+### 4.5 `agent_tool_mapping`
+
+| Column | Type | Notes |
+|---|---|---|
+| `agent_code` | TEXT FK | PK (agent_code, tool_code) |
+| `tool_code` | TEXT FK | |
+| `allowed_purposes` | JSON | `LOCAL_ANSWER`, `SHARE_WITH_VENDOR` |
+| `max_calls_per_task` | INTEGER | guards loops |
+
+A workflow step may call only tools mapped to its agent; the runner checks this before every call.
+
+### 4.6 `prompt_templates`
+
+| Column | Type | Notes |
+|---|---|---|
+| `template_code` | TEXT | PK (template_code, version) |
+| `version` | INTEGER | |
+| `agent_code` | TEXT NULL | null = shared (e.g. the router prompt) |
+| `purpose` | TEXT | `ROUTE`, `EXTRACT`, `DRAFT`, `SUMMARIZE`, `ANSWER` |
+| `body` | TEXT | with `{{placeholders}}` |
+| `temperature` | REAL | routing/extraction low, drafting higher |
+| `max_output_tokens` | INTEGER | |
+| `output_schema` | JSON NULL | passed to `JsonGuard` |
+| `active` | INTEGER | one active version per code |
+
+The renderer accepts only declared placeholders. Untrusted text (user message, vendor reply, OCR)
+can only be inserted through fenced placeholders (`{{user_text}}`, `{{external_text}}`), which the
+renderer wraps in message tags exactly as `PromptTemplates` does today. Template-based answers (the
+non-model replies HealthcareAgent builds now) also use `purpose = ANSWER` rows.
+
+### 4.7 `workflow_steps`
+
+| Column | Type | Notes |
+|---|---|---|
+| `workflow_code` | TEXT | PK (workflow_code, step_no) |
+| `step_no` | INTEGER | |
+| `step_type` | TEXT | `TOOL`, `LLM`, `ASK_USER`, `APPROVAL`, `ANSWER`, `BRANCH` |
+| `tool_code` | TEXT NULL | for `TOOL` |
+| `prompt_code` | TEXT NULL | for `LLM`, `ASK_USER`, `ANSWER` |
+| `input_map` | JSON | where arguments come from: `slot.time_range`, `step.2.items`, constants |
+| `output_key` | TEXT NULL | name the result is stored under in the task context |
+| `condition` | TEXT NULL | a small fixed grammar only (`empty(x)`, `count(x) > n`, `slot(x) present`); no scripting |
+| `on_fail` | TEXT | `FAIL`, `SKIP`, `GOTO:<n>` |
+| `next_step` | INTEGER NULL | null = next number |
+
+Run by a `WorkflowRunner` on top of the existing `TaskEngine`: the step pointer and outputs are saved
+in `negotiator_task.context_json`, so `ASK_USER` and `APPROVAL` steps survive the app being killed
+(tasks 2.5 / 2.6). `APPROVAL` produces `StepResult.NeedApproval` → the approval sheet (2.7).
+
+### 4.8 `policy_rules` (tighten-only)
+
+| Column | Type | Notes |
+|---|---|---|
+| `rule_code` | TEXT PK | |
+| `scope_type` | TEXT | `AGENT`, `INTENT`, `TOOL`, `DOMAIN`, `CATEGORY` |
+| `scope_value` | TEXT | e.g. `BANKING`, `health.diagnoses` |
+| `effect` | TEXT | `DENY`, `ASK_USER`, `MINIMIZE`, `WITHHOLD_CATEGORY`, `LIMIT` |
+| `params` | JSON | e.g. `{"category":"banking.account_numbers"}`, `{"max_records":50}` |
+| `priority` | INTEGER | |
+| `reason` | TEXT | goes into `decision_reason` |
+| `enabled` | INTEGER | |
+
+Order of evaluation: `PolicyEngine` (code) → `PolicyRuleOverlay` (these rows) → `PolicyGate` logs the
+result. The overlay may only move a decision up the order `APPROVE < MINIMIZE < ASK_USER < DENY`
+and may only add categories to `withheld`. A unit test feeds every rule against every possible core
+decision and asserts the result is never looser than the core's.
+
+### 4.9 `user_consent` → existing `consent_rule`
+
+No new table. Add one nullable column in v8:
+
+| Column | Type | Notes |
+|---|---|---|
+| `agent_code` | TEXT NULL | null = applies to every agent in the domain (today's meaning); set = consent for one agent only |
+
+`VaultGateway.activeConsent()` prefers an agent-specific row over a domain-wide one.
+
+### 4.10 `conversation_history` (vault, new)
+
+| Column | Type | Notes |
+|---|---|---|
+| `turn_id` | INTEGER PK | |
+| `conversation_id` | TEXT | one chat session |
+| `user_id` | INTEGER FK | cascade delete |
+| `task_id` | TEXT NULL FK | `negotiator_task` |
+| `role` | TEXT | `USER`, `ASSISTANT` |
+| `text` | TEXT | |
+| `agent_code` / `intent_code` | TEXT NULL | |
+| `provenance` | TEXT NULL | shown under answers |
+| `created_at` | TEXT | |
+
+Used to restore the chat screen and to give the router short context ("and last month?"). Only the
+last few turns, summarized, ever go into a prompt. Retention: user setting (default 90 days) plus
+"Clear conversation history" in Profile.
+
+### 4.11 `execution_log` (vault, new)
+
+One row per workflow step. It records **what ran**, never the data values.
+
+| Column | Type | Notes |
+|---|---|---|
+| `execution_id` | INTEGER PK | |
+| `task_id` | TEXT FK | |
+| `ai_request_id` | INTEGER NULL FK | the policy decision this step ran under |
+| `agent_code`, `intent_code`, `workflow_code` | TEXT | |
+| `step_no` | INTEGER | |
+| `tool_code` / `prompt_code` | TEXT NULL | |
+| `router_source` | TEXT NULL | `RULES`, `NANO`, `RULES_FALLBACK` |
+| `status` | TEXT | `OK`, `ASKED`, `AWAITING_APPROVAL`, `DENIED`, `FAILED`, `SKIPPED` |
+| `record_count` | INTEGER NULL | |
+| `duration_ms` | INTEGER | |
+| `error_code` | TEXT NULL | |
+| `created_at` | TEXT | |
+
+`ai_request_log` stays the authoritative policy audit (one row per answer, unchanged). Agent Lab
+shows both.
+
+## 5. Runtime flow
+
+```
+chat text
+  → HybridRouter          (rules from intent_examples; Nano prompt from prompt_templates + FEW_SHOT)
+  → JsonGuard             (validates against AgentCatalog instead of IntentSchema)
+  → HandlerRegistry       (agent_registry: GenericAgent, or handler_key escape hatch)
+  → GenericAgent.needs()  (union of data_categories of the workflow's tools)
+  → PolicyEngine → PolicyRuleOverlay → PolicyGate  (one ai_request_log row)
+  → WorkflowRunner        (workflow_steps; each TOOL call checks agent_tool_mapping and consent.allowed)
+       ↳ execution_log row per step
+  → StepResult.Answer / Ask / NeedApproval
+  → conversation_history  (user turn + reply)
+```
+
+## 6. Adding a new agent (example: Travel)
+
+1. `assets/agent_config/agents/travel.json`: agent row, intents (`TRIP_SUMMARY`, `NEXT_FLIGHT`,
+   `BOOK_HOTEL`), term groups and few-shot phrases, workflows, prompts, tool mappings.
+2. If the vault has no travel tables yet: a vault migration and `vault.travel.*` tools (code).
+3. New `DataCategory` codes for travel data (code, since categories are part of the policy core).
+4. New slot types only if needed (e.g. `destination`), with an extractor (code).
+5. Phrases for travel in `RouterPhraseSet`; accuracy must stay ≥ 90%.
+
+No change to the router, orchestrator, policy engine, chat screen or other agents.
+
+## 7. What stays in code
+
+`Slot` and its extractors · `DataCategory` and sensitivity · `PolicyEngine` and `PolicyGate` ·
+`AgentTool` implementations · `JsonGuard` · `TaskEngine` / `WorkflowRunner` · `handler_key`
+escape-hatch handlers · the router's scoring maths.
+
+## 8. Build steps (tracker 2.0a – 2.0f)
+
+| Step | Work | Exit |
+|---|---|---|
+| **2.0a** Config DB + catalog | `AgentConfigDatabase`, seed JSON, `AgentConfigSeeder`, `AgentCatalog`, validator, Agent Lab "Catalog" view. Seed is generated from today's `IntentSchema` / `RuleRouter` / `PromptTemplates`. | Parity test: catalog equals the hard-coded definitions. |
+| **2.0b** Router from catalog | `IntentSchema`, `RuleRouter`, `PromptTemplates`, `JsonGuard` read `AgentCatalog`; hard-coded lists deleted. | 104/104 fixed set; device hard set unchanged. |
+| **2.0c** Tools + generic agent | `AgentTool`, Hilt map, `tool_registry` + `agent_tool_mapping`, health read tools, `GenericAgent`; `HealthcareAgent` becomes config + tools. | `HealthcareAgentTest` answers identical; one audit row per answer. |
+| **2.0d** Workflow runner | `workflow_steps` + `WorkflowRunner` on `TaskEngine` (covers 2.5 / 2.6). | Multi-step test workflow resumes after process death. |
+| **2.0e** Vault v8 | `conversation_history`, `execution_log`, `consent_rule.agent_code`; chat restores history; Agent Lab shows execution log; Profile "Clear history". | Auto-migration test 7 → 8; `Phase1ExitDeviceTest` passes. |
+| **2.0f** Prompts + policy overlay | `prompt_templates` in DB (renderer, placeholders), `PolicyRuleOverlay` (tighten-only). A test-only "Demo" agent registered purely in config answers end to end. | Tighten-only property test; demo agent works with zero engine changes. |
+
+After 2.0f, Banking, Retail and Insurance (2.1 – 2.3) are added as seed files plus their vault read
+tools.
+
+## 9. Risks
+
+| Risk | Mitigation |
+|---|---|
+| Config mistakes only surface at runtime | Validator runs in a unit test over the real seed files; CI fails on any error |
+| Generic engine is slower than hand-written code | Catalog is an in-memory snapshot; routing does no disk I/O |
+| Workflow grammar grows into a scripting language | Fixed step types and condition grammar; anything else is a Kotlin tool |
+| A DB rule weakens security | Overlay is tighten-only, enforced in code and by a property test |
+| Conversation history holds sensitive text | Encrypted vault, excluded from backup, retention limit, user can clear |
