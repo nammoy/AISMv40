@@ -61,8 +61,10 @@ call) and **new slot types**. The router, orchestrator, policy core and chat scr
   (`agents/healthcare.json`, `agents/banking.json`, …, `vocabularies.json`, `prompts/*.json`).
   Each file carries a `config_version`.
 - **Loading:** `AgentConfigSeeder` rebuilds the database in one transaction on first launch and
-  whenever the bundled `config_version` differs from the stored one. Because it is fully rebuilt
-  from the APK, it needs no migrations and on-device edits do not survive an update.
+  whenever the bundled `config_version` **or a SHA-256 of the seed files' content** differs from the
+  stored one (so an edited file is picked up even if the version wasn't bumped). Both are kept in a
+  small `config_meta` table. Because it is fully rebuilt from the APK, it needs no migrations and
+  on-device edits do not survive an update. A failed rebuild leaves the previous configuration.
 - **Read-only at runtime:** DAOs expose queries only; the seeder is the only writer.
 - **Shared vocabularies:** a seed file may reference `@APPOINTMENT`; the seeder expands it from
   `vocabularies.json` before inserting, so the JSON stays DRY and the table stays flat.
@@ -114,12 +116,13 @@ One table for both deterministic matching and model examples.
 
 | Column | Type | Notes |
 |---|---|---|
-| `example_id` | INTEGER PK | |
-| `intent_code` | TEXT FK | |
+| `example_id` | INTEGER PK | assigned in seed-file order, which is also the order in the prompt |
+| `intent_code` | TEXT FK NULL | null only for a `FEW_SHOT` example whose answer is UNKNOWN |
 | `kind` | TEXT | `TERM_ALL`, `TERM_ANY`, `TERM_NONE` (rule router) or `FEW_SHOT` (Nano prompt) |
 | `group_no` | INTEGER | for `TERM_ALL`: terms in the same group are alternatives; every group must match |
 | `text` | TEXT | a term (`appointment*`, `see the doctor`) or a full example phrase |
 | `expected_slots` | JSON NULL | for `FEW_SHOT`: the slots the example should produce |
+| `confidence` | REAL NULL | for `FEW_SHOT`: the confidence shown in the example answer |
 
 `RuleRouter` builds its `Rule`s from the `TERM_*` rows with the same scoring and confidence as today.
 `PromptTemplates` takes its intent list and worked examples from `intent_registry` + `FEW_SHOT` rows.
@@ -311,6 +314,22 @@ escape-hatch handlers · the router's scoring maths.
 
 After 2.0f, Banking, Retail and Insurance (2.1 – 2.3) are added as seed files plus their vault read
 tools.
+
+### 2.0a status: done (2026-12-02)
+
+318 unit tests pass (41 new); debug build succeeds. Nothing in the running app reads the catalog
+yet except Agent Lab; the router switches over in 2.0b.
+
+| Item | Where |
+|---|---|
+| Config database | `tier3_negotiator/config/db/`: `AgentConfigDatabase` (`agent_config.db`, Room v1, not encrypted, destructive fallback), the 8 registry tables + `config_meta`, `AgentConfigDao` (`replaceAll` / `loadAll` in one transaction each). Schema exported to `app/schemas/…AgentConfigDatabase/1.json` |
+| Seed files | `app/src/main/assets/agent_config/`: `manifest.json` (config_version 1), `vocabularies.json`, `agents/{healthcare,banking,retail,insurance}.json`, `prompts/router.json` (`router.classify`, `router.retry`). 4 agents, 19 intents, 5 few-shot examples; no tools, workflows or rules yet |
+| Seeding | `config/seed/AgentConfigSeed.kt` (file format + `AgentConfigSeedParser`: `@VOCAB` expansion, strict JSON, duplicates rejected, errors name the file); `AgentConfigSeeder.kt` (version + content hash; `AssetConfigSource`) |
+| Catalog | `config/AgentCatalog.kt` (immutable snapshot; `CatalogPrompt.render` refuses missing or extra placeholders); `AgentCatalogValidator.kt` (resolves domains, categories, slots, purposes, tools, prompts, workflow steps, rule scopes; agents with errors are switched off); `AgentCatalogProvider.kt` (loads once, keeps the previous config if seeding fails, never throws) |
+| Wiring | `tier3_negotiator/di/AgentConfigModule.kt` |
+| Agent Lab | "CONFIG" row: counts, problems found, Reload |
+| Tests | `AgentCatalogParityTest` (intents, slots, read-only flags, descriptions, every rule-router term, few-shot examples and both routing prompts match the hard-coded versions character for character), `AgentCatalogValidatorTest`, `AgentConfigSeedParserTest`, `AgentConfigSeederTest` (Robolectric: round trip, no-op reload, edited file, broken file, empty config, failing agent switched off, assets packaged) |
+| Temporary | `RuleRouter.RULES`, `PromptTemplates.SLOT_HELP` / `EXAMPLES` are `internal` for the parity test; 2.0b removes them |
 
 ## 9. Risks
 
