@@ -357,6 +357,10 @@ release (R8) builds succeed.
 - **First: database-driven agent framework** (steps 2.0a – 2.0f). Agents, intents, tools, prompts,
   workflows and business rules become registry tables, so new agents are added as configuration.
   Design: [AISMv4_PHASE2_AGENT_FRAMEWORK.md](AISMv4_PHASE2_AGENT_FRAMEWORK.md).
+  **Done 2026-12-03** (2.0a – 2.0f): config database and catalog, router from the catalog, compiled
+  tools run by a generic agent, the workflow runner (also 2.5 / 2.6), vault v8 (chat history,
+  execution log, per-agent consent) and stricter-only policy rules. A test-only Demo agent defined
+  purely in configuration answers end to end. Per-step status is in the design doc.
 - Banking, Retail and Insurance agents (read-only Q&A plus local actions).
 - Workflow engine with ask-user steps and the **approval sheet**.
 - Local workflows: medication reminder set-up, spending summary, return-window alerts, coverage
