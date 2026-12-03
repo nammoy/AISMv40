@@ -258,6 +258,7 @@ One row per workflow step. It records **what ran**, never the data values.
 | `ai_request_id` | INTEGER NULL FK | the policy decision this step ran under |
 | `agent_code`, `intent_code`, `workflow_code` | TEXT | |
 | `step_no` | INTEGER | |
+| `step_type` | TEXT | `TOOL`, `LLM`, `ASK_USER`, `APPROVAL`, `BRANCH`, `ANSWER` (added in 2.0e) |
 | `tool_code` / `prompt_code` | TEXT NULL | |
 | `router_source` | TEXT NULL | `RULES`, `NANO`, `RULES_FALLBACK` |
 | `status` | TEXT | `OK`, `ASKED`, `AWAITING_APPROVAL`, `DENIED`, `FAILED`, `SKIPPED` |
@@ -399,6 +400,25 @@ the vault. 376 unit tests pass (20 new). On the Pixel `Phase1ExitDeviceTest` and
 | Rules kept in code | Unchanged from 2.0c, now enforced in the runner: granted for `LOCAL_ANSWER`, at most `max_calls_per_task` per task (counted across resumes), no side-effect tools, consent narrowed per tool |
 | Validator | New errors: `output_key` not lowercase; `out.x` that no step produces; a condition outside the grammar or reading an unknown output or undeclared slot; a BRANCH without `next_step`; a prompt placeholder that is neither an output nor a slot |
 | Tests | `WorkflowRunnerTest` (13: branch, skipped step, unreadable condition, loop guard, SKIP / GOTO, ask and resume with `out.x`, blank reply / cancel, changed workflow, approval approve / reject / GOTO, LLM step, model unavailable, missing template value), `WorkflowConditionTest` (5), validator test, `GenericAgentTest` ASK_USER resume, and the process-death exit test |
+### 2.0e status: done (2026-12-03)
+
+The vault is at version 8. It adds the chat history, a step log of what each workflow step did,
+and consent that can name one agent. Exit check: `VaultMigrationTest` migrates 7 → 8 keeping
+tasks and consent rules and matches a fresh install; on the Pixel the app upgraded in place and
+`Phase1ExitDeviceTest` and `RouterDeviceAccuracyTest` pass. 386 unit tests pass (10 new).
+
+| Item | Where |
+|---|---|
+| Vault v8 | `tier2_vault/data/local/db/vault/ConversationEntities.kt`: `conversation_history` (role `USER` / `ASSISTANT`, provenance, agent and intent; `task_id` set to null when the task is deleted) and `execution_log` (one row per step; deleted with its task; `ai_request_id` points at the policy decision the step ran under). `consent_rule.agent_code`. Auto-migration 7 → 8; CHECK triggers for the new enum columns; schema `app/schemas/…AppDatabase/8.json` |
+| Gateway | `gateway/ConversationVault.kt`: add / read / clear turns, log / read steps. Turns older than 90 days are dropped when the user's next turn is saved. `VaultGateway.activeConsent(…, agentCode)`: a rule for that agent wins over a domain-wide one; rules for other agents never apply |
+| Policy | `PolicyRequest.agentCode` (the route's agent). `PolicyGate.checkAudited` also returns the audit row id. Consent rows are still read only for `SHARE_WITH_VENDOR`, so `agent_code` takes effect with Tier 4 sharing |
+| Step log | `workflow/StepLog.kt`: the runner reports every step (`OK`, `ASKED`, `AWAITING_APPROVAL`, `DENIED`, `FAILED`, `SKIPPED`) with tool or prompt code, record count, duration and a fixed error code (`NOT_GRANTED`, `MAX_CALLS`, `SIDE_EFFECT`, `NOT_INSTALLED`, `NOT_PERMITTED`, `MODEL_UNAVAILABLE`, `MODEL_TIMEOUT`, `TEMPLATE`, `NOT_APPROVED`, …), never a data value. The orchestrator writes each one with the router source (`RULES` / `NANO` / `RULES_FALLBACK`; unknown after a restart) and the audit row id |
+| Orchestrator | Saves the user's message, the assistant's answer (with provenance), questions, approval requests and failures as chat turns; one conversation = one app process. Writing history or the step log never fails a task |
+| Facade | `NegotiatorFacade.history()` (recent turns + a task still waiting for a reply), `clearHistory()`, `follow(taskId)` (updates of a task restored from history) |
+| Chat | `AgentChatViewModel` restores the last 50 turns on start; if a task was waiting when the app closed, the next message answers it and its updates are followed |
+| Agent Lab | "Execution log" section: newest 20 steps with status, tool / prompt, records, duration, error code, router source and audit row |
+| Profile | "Clear Conversation History" with a confirmation; vault records and the audit log are kept |
+| Tests | `VaultMigrationTest.migrate7To8_…` (rows kept, `agent_code` null, CHECK triggers, cascade / set-null), `ConversationVaultTest` (order, per user, 90-day retention, clear, steps per user), `VaultGatewayTest` agent consent, `WorkflowRunnerTest` step events (3), `AgentChatViewModelTest` restore and answer after restart, and the process-death exit test now also checks history, `history()` / `follow()`, step rows with their audit ids, and `clearHistory()` |
 ## 9. Risks
 
 | Risk | Mitigation |
