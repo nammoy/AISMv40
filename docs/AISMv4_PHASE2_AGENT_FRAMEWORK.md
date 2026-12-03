@@ -354,6 +354,28 @@ passes (115/115 answered, one audit row each, 0 bytes on the network).
 | Tests | `RouterCatalogParityTest` (replaces `AgentCatalogParityTest`): routing and retry prompts match `src/test/resources/router/phase1-routing-prompts.txt`, rendered by the Phase 1 code at 8b8a589, character for character. `RouterAccuracyTest` now also requires the whole fixed set. Test intent names live in `sharedTest/.../TestIntents.kt`; JVM tests use `TestSchema` (real seed files), device tests `DeviceSchema` (the APK's assets) |
 | Still in code | A route carries the `Industry` enum, so an agent whose code is not an industry is valid config but can't be routed to yet (warning); this changes with the demo agent in 2.0f |
 
+### 2.0c status: done (2026-12-02)
+
+The Healthcare agent is now configuration plus tools. `healthcare.json` declares five vault read
+tools, grants them to the agent, and gives each intent a workflow; `GenericAgent` runs the workflow
+and the compiled tools build the same fixed-template answers as before. `HealthcareAgent` and
+`IndustryAgent` are deleted. All 18 `HealthcareAgentTest` tests pass with every expected answer
+unchanged, including the end-to-end one-audit-row test. 356 unit tests pass (19 new in
+`GenericAgentTest`). On the Pixel `Phase1ExitDeviceTest` passes (115/115 answered, 115 audit rows,
+0 bytes on the network) and so does `RouterDeviceAccuracyTest`.
+
+| Item | Where |
+|---|---|
+| Tool contract | `tier3_negotiator/tools/AgentTool.kt`: `AgentTool.invoke(ToolCall)` → `ToolResult(text, records, recordNoun)`. `ToolCall` carries the task, user, filled-in args and the policy decision narrowed to the tool's declared categories |
+| Health tools | `agents/healthcare/HealthReadTools.kt`: `vault.health.next_appointment`, `.appointments`, `.medications`, `.allergies`, `.doctors` (formatting moved here unchanged; every read still goes through `ConsentedHealthReads`). `HealthTools.all(vault, clock)` for tests |
+| Hilt | `di/AgentToolModule.kt`: `Map<String, AgentTool>` keyed by `impl_key`, plus an empty `Map<String, TaskHandler>` for `handler_key` escape hatches. `AgentConfigModule` passes both key sets to the validator |
+| Generic agent | `agents/GenericAgent.kt`: `needs` = the workflow tools' domain + union of their categories; runs TOOL and ANSWER steps straight through (other step types fail until 2.0d); `slot.x` inputs come from the route, absent slots are left out; provenance and answer categories built as before |
+| Rules kept in code | Only tools granted to the agent for `LOCAL_ANSWER`, at most `max_calls_per_task` each; only enabled tools with a compiled implementation; no tool with a side effect (until approvals); each tool sees only its own categories of the consent |
+| Registry | `orchestrator/CatalogHandlerRegistry.kt` replaces `DefaultHandlerRegistry`: `handler_key` → compiled handler; enabled intent with a workflow → `GenericAgent`; else `UnsupportedRequestHandler`. `HandlerRegistry.handlerFor` is now `suspend` (it reads the catalog) |
+| Seed | `healthcare.json`: `tools`, `agent_tools` (max 1 call each), six workflows, prompt `healthcare.booking_not_yet` (ANSWER, fixed text). `manifest.json` config_version 2. `temperature` / `max_output_tokens` are optional in seed prompts (only used when a prompt goes to the model) |
+| Validator | New errors: a workflow reading more than one vault domain; a `slot.x` input the intent doesn't declare. Tool rows are now checked against the compiled tools in the app |
+| Parser | Returns rows in the order `AgentConfigDao.loadAll` reads them, so a database round trip is exact whatever the file order |
+| Tests | `GenericAgentTest` (needs, slot args, narrowed consent, provenance, ANSWER step, every in-code rule, registry choices, new validator errors); `HealthcareAgentTest` on `TestAgents.healthcare(HealthTools.all(...))` plus a check that the seed files match the compiled tools with no issues; device tests use `CatalogHandlerRegistry` over the APK's assets (`DeviceSchema.catalog`) |
 ## 9. Risks
 
 | Risk | Mitigation |
