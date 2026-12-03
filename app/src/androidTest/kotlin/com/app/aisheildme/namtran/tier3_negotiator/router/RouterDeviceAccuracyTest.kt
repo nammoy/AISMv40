@@ -27,8 +27,9 @@ import org.junit.runner.RunWith
 class RouterDeviceAccuracyTest {
 
     private val ai = OnDeviceAi()
-    private val rules = RuleRouter()
-    private val hybrid = HybridRouter(rules, NanoRouter(NanoRuntime(ai)))
+    private val schema = DeviceSchema.real
+    private val rules = RuleRouter(DeviceSchema.source)
+    private val hybrid = DeviceSchema.hybridRouter(NanoRouter(NanoRuntime(ai)))
 
     /**
      * Gemini Nano (AICore) refuses calls from apps that aren't on screen ("ErrorCode 30: Background
@@ -45,7 +46,7 @@ class RouterDeviceAccuracyTest {
 
         val fixed = score("fixed phrase set", RouterPhraseSet.phrases)
         val hard = score("hard phrases", RouterHardPhrases.phrases)
-        val rulesOnlyHard = RouterHardPhrases.phrases.count { isCorrect(rules.classify(it.text), it.expected) }
+        val rulesOnlyHard = RouterHardPhrases.phrases.count { isCorrect(rules.classify(it.text, schema), it.expected) }
         Log.i(TAG, "hard phrases, rules alone: $rulesOnlyHard/${RouterHardPhrases.phrases.size}")
 
         assertTrue("Fixed set accuracy ${pct(fixed)} is below 90%", fixed >= 0.90)
@@ -66,7 +67,7 @@ class RouterDeviceAccuracyTest {
             val ok = isCorrect(route, phrase.expected)
             if (ok) correct++
             if (route.source == RouteSource.NANO) { nanoUsed++; nanoMillis += millis }
-            assertTrue("\"${phrase.text}\" gave an invalid route $route", IntentSchema.isValid(route))
+            assertTrue("\"${phrase.text}\" gave an invalid route $route", schema.isValid(route))
             Log.i(
                 TAG,
                 "${if (ok) "OK  " else "MISS"} ${route.source} ${millis}ms \"${phrase.text}\" -> ${route.intent}" +
@@ -79,9 +80,6 @@ class RouterDeviceAccuracyTest {
         return accuracy
     }
 
-    private fun isCorrect(route: Route, expected: IntentSpec?): Boolean =
-        if (expected == null) route.isUnknown
-        else route.industry == expected.industry && route.intent == expected.name
 
     private fun pct(x: Double) = "%.1f%%".format(x * 100)
 

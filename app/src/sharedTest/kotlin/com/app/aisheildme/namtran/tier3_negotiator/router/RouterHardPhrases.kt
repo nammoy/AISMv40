@@ -1,9 +1,9 @@
 package com.app.aisheildme.namtran.tier3_negotiator.router
 
-import com.app.aisheildme.namtran.tier3_negotiator.router.IntentSchema.Banking
-import com.app.aisheildme.namtran.tier3_negotiator.router.IntentSchema.Healthcare
-import com.app.aisheildme.namtran.tier3_negotiator.router.IntentSchema.Insurance
-import com.app.aisheildme.namtran.tier3_negotiator.router.IntentSchema.Retail
+import com.app.aisheildme.namtran.tier3_negotiator.router.TestIntents.Banking
+import com.app.aisheildme.namtran.tier3_negotiator.router.TestIntents.Healthcare
+import com.app.aisheildme.namtran.tier3_negotiator.router.TestIntents.Insurance
+import com.app.aisheildme.namtran.tier3_negotiator.router.TestIntents.Retail
 
 /**
  * Phrases the rule router is NOT confident about (checked by RouterHardPhrasesTest), written in
@@ -12,7 +12,7 @@ import com.app.aisheildme.namtran.tier3_negotiator.router.IntentSchema.Retail
  */
 object RouterHardPhrases {
 
-    private fun p(text: String, expected: IntentSpec?) = LabeledPhrase(text, expected)
+    private fun p(text: String, expected: IntentKey?) = LabeledPhrase(text, expected)
 
     val phrases: List<LabeledPhrase> = listOf(
         p("I need my tooth looked at, can you get me in somewhere next week?", Healthcare.BOOK_APPOINTMENT),

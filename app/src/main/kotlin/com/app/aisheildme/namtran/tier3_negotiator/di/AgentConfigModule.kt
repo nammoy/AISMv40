@@ -4,8 +4,10 @@ import android.content.Context
 import androidx.room.Room
 import com.app.aisheildme.namtran.tier3_negotiator.config.AgentCatalogProvider
 import com.app.aisheildme.namtran.tier3_negotiator.config.AgentCatalogValidator
+import com.app.aisheildme.namtran.tier3_negotiator.config.CatalogIntentSchemas
 import com.app.aisheildme.namtran.tier3_negotiator.config.db.AgentConfigDatabase
 import com.app.aisheildme.namtran.tier3_negotiator.config.seed.AssetConfigSource
+import com.app.aisheildme.namtran.tier3_negotiator.router.IntentSchemaSource
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -35,4 +37,9 @@ object AgentConfigModule {
             // No compiled tools or escape-hatch handlers are bound until step 2.0c.
             validator = AgentCatalogValidator(toolImplKeys = null, handlerKeys = emptySet()),
         )
+
+    /** The intents the router may return, from the catalog (step 2.0b). */
+    @Provides
+    @Singleton
+    fun provideIntentSchemaSource(catalogs: AgentCatalogProvider): IntentSchemaSource = CatalogIntentSchemas(catalogs)
 }

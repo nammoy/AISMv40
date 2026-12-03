@@ -11,14 +11,14 @@ import org.junit.Test
 
 class HybridRouterTest {
 
-    private val rules = RuleRouter()
+    private val rules = TestSchema.ruleRouter()
 
     /** The rules have no idea about this one, so the model gets asked. */
     private val unsure = "Can someone check my tooth soon?"
 
     private val nanoBooks = """{"industry":"HEALTHCARE","intent":"BOOK_APPOINTMENT","slots":{},"confidence":0.8}"""
 
-    private fun hybrid(llm: FakeLlm) = HybridRouter(rules, NanoRouter(llm, timeoutMs = 1_000))
+    private fun hybrid(llm: FakeLlm) = HybridRouter(rules, NanoRouter(llm, timeoutMs = 1_000), TestSchema.source)
 
     @Test
     fun `the unsure phrase really is unsure for the rules`() {
@@ -95,7 +95,32 @@ class HybridRouterTest {
         )
         replies.forEach { reply ->
             val route = hybrid(FakeLlm(FakeLlm.text(reply), FakeLlm.text(reply))).route(unsure)
-            assertTrue("$reply gave $route", IntentSchema.isValid(route))
+            assertTrue("$reply gave $route", TestSchema.real.isValid(route))
         }
+    }
+
+    @Test
+    fun `a reloaded catalog drops the cached model answers`() = runTest {
+        var schema = TestSchema.real
+        val llm = FakeLlm(FakeLlm.text(nanoBooks), FakeLlm.text(nanoBooks))
+        val router = HybridRouter(rules, NanoRouter(llm, timeoutMs = 1_000)) { schema }
+
+        router.route(unsure)
+        schema = IntentSchema(TestSchema.real.catalog)
+        router.route(unsure)
+        assertEquals(2, llm.prompts.size)
+    }
+
+    @Test
+    fun `an answer for an intent that was switched off is not served from the cache`() = runTest {
+        var schema = TestSchema.real
+        val llm = FakeLlm(FakeLlm.text(nanoBooks), FakeLlm.text(nanoBooks), FakeLlm.text(nanoBooks))
+        val router = HybridRouter(rules, NanoRouter(llm, timeoutMs = 1_000)) { schema }
+        assertEquals("BOOK_APPOINTMENT", router.route(unsure).intent)
+
+        schema = IntentSchema(TestSchema.real.catalog.disabling(setOf("HEALTHCARE")))
+        val route = router.route(unsure)
+        assertTrue("$route", schema.isValid(route))
+        assertTrue(route.industry != Industry.HEALTHCARE)
     }
 }

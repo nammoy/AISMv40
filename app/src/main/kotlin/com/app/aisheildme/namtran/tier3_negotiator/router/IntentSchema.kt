@@ -1,76 +1,90 @@
 package com.app.aisheildme.namtran.tier3_negotiator.router
 
-/** A value the router can pull out of the user's text and pass to the agent. */
-enum class Slot(val key: String) {
+import com.app.aisheildme.namtran.tier3_negotiator.config.AgentCatalog
+import com.app.aisheildme.namtran.tier3_negotiator.config.TermRule
+
+/**
+ * A value the router can pull out of the user's text and pass to the agent. Slots stay in code:
+ * each needs an extractor ([SlotExtractor]) and a validator ([com.app.aisheildme.namtran.tier3_negotiator.llm.JsonGuard]).
+ * [help] is the line the routing prompt shows the model for this slot.
+ */
+enum class Slot(val key: String, val help: String) {
     /** A relative time range: today, tomorrow, this_week, next_week, this_month, last_month. */
-    TIME_RANGE("time_range"),
+    TIME_RANGE(
+        "time_range",
+        "time_range: one of today, tomorrow, yesterday, this_week, next_week, last_week, this_month, next_month, last_month",
+    ),
 
     /** A doctor's surname, from "Dr. Patel" or "doctor Patel". */
-    DOCTOR_NAME("doctor_name"),
+    DOCTOR_NAME("doctor_name", "doctor_name: the doctor's surname only, e.g. Patel"),
+    ;
+
+    companion object {
+        fun fromKey(key: String): Slot? = entries.firstOrNull { it.key == key }
+    }
 }
 
 /**
- * One thing the user can ask for. [readOnly] intents are answered from the vault; the others lead to
- * an outward-facing workflow that needs the user's approval (Phase 2 and later).
+ * Names one intent: what a [Route] carries and what an agent's code refers to. What the intent
+ * means (slots, read-only, matching terms, description) comes from the agent catalog.
+ */
+data class IntentKey(val industry: Industry, val name: String)
+
+/**
+ * One thing the user can ask for, as the agent catalog defines it. [readOnly] intents are answered
+ * from the vault; the others lead to an outward-facing workflow that needs the user's approval.
  */
 data class IntentSpec(
     val industry: Industry,
     val name: String,
-    val slots: Set<Slot> = emptySet(),
-    val readOnly: Boolean = true,
-)
+    /** In the order the catalog lists them. */
+    val slots: Set<Slot>,
+    val readOnly: Boolean,
+    /** Plain-language meaning, shown to Gemini Nano in the routing prompt. */
+    val description: String,
+    /** The rule router's matching terms. */
+    val terms: TermRule,
+) {
+    val key: IntentKey get() = IntentKey(industry, name)
+}
 
 /**
- * The fixed set of intents Tier 3 knows about. Both routers (rules now, Gemini Nano in week 3) may
- * only return an intent listed here, or [Route.UNKNOWN]. The Nano router's JSON output is checked
- * against this schema.
+ * The intents the router may return, built from one [AgentCatalog] snapshot (Phase 2, step 2.0b;
+ * before that this was a hard-coded list). Both routers may only return an intent listed here, or
+ * [Route.UNKNOWN]; the Nano router's JSON output is checked against it.
+ *
+ * Only enabled intents of enabled agents whose code is an [Industry] are listed, in seed order.
+ * Intent names are unique across agents (the validator reports duplicates; the first one wins).
  */
-object IntentSchema {
+class IntentSchema(val catalog: AgentCatalog) {
 
-    object Healthcare {
-        val NEXT_APPOINTMENT = IntentSpec(Industry.HEALTHCARE, "NEXT_APPOINTMENT", setOf(Slot.DOCTOR_NAME))
-        val LIST_APPOINTMENTS = IntentSpec(Industry.HEALTHCARE, "LIST_APPOINTMENTS", setOf(Slot.TIME_RANGE, Slot.DOCTOR_NAME))
-        val BOOK_APPOINTMENT = IntentSpec(Industry.HEALTHCARE, "BOOK_APPOINTMENT", setOf(Slot.TIME_RANGE, Slot.DOCTOR_NAME), readOnly = false)
-        val LIST_MEDICATIONS = IntentSpec(Industry.HEALTHCARE, "LIST_MEDICATIONS")
-        val LIST_ALLERGIES = IntentSpec(Industry.HEALTHCARE, "LIST_ALLERGIES")
-        val LIST_DOCTORS = IntentSpec(Industry.HEALTHCARE, "LIST_DOCTORS", setOf(Slot.DOCTOR_NAME))
+    val all: List<IntentSpec> = run {
+        val industries = catalog.agents.filter { it.enabled }
+            .mapNotNull { agent -> Industry.entries.firstOrNull { it.name == agent.code }?.let { agent.code to it } }
+            .toMap()
+        catalog.intents.filter { it.enabled }.mapNotNull { intent ->
+            val industry = industries[intent.agentCode] ?: return@mapNotNull null
+            IntentSpec(
+                industry = industry,
+                name = intent.name,
+                slots = intent.slots.mapNotNull(Slot::fromKey).toSet(),
+                readOnly = intent.readOnly,
+                description = intent.description,
+                terms = intent.terms,
+            )
+        }
     }
 
-    object Banking {
-        val SPENDING_SUMMARY = IntentSpec(Industry.BANKING, "SPENDING_SUMMARY", setOf(Slot.TIME_RANGE))
-        val ACCOUNT_BALANCE = IntentSpec(Industry.BANKING, "ACCOUNT_BALANCE")
-        val LIST_SUBSCRIPTIONS = IntentSpec(Industry.BANKING, "LIST_SUBSCRIPTIONS")
-        val EXPLAIN_CHARGE = IntentSpec(Industry.BANKING, "EXPLAIN_CHARGE", setOf(Slot.TIME_RANGE))
-        val DISPUTE_CHARGE = IntentSpec(Industry.BANKING, "DISPUTE_CHARGE", setOf(Slot.TIME_RANGE), readOnly = false)
-    }
-
-    object Retail {
-        val TRACK_ORDER = IntentSpec(Industry.RETAIL, "TRACK_ORDER")
-        val RECENT_PURCHASES = IntentSpec(Industry.RETAIL, "RECENT_PURCHASES", setOf(Slot.TIME_RANGE))
-        val RETURN_WINDOW = IntentSpec(Industry.RETAIL, "RETURN_WINDOW")
-        val START_RETURN = IntentSpec(Industry.RETAIL, "START_RETURN", readOnly = false)
-    }
-
-    object Insurance {
-        val COVERAGE_SUMMARY = IntentSpec(Industry.INSURANCE, "COVERAGE_SUMMARY")
-        val VISIT_COVERED = IntentSpec(Industry.INSURANCE, "VISIT_COVERED")
-        val CLAIM_STATUS = IntentSpec(Industry.INSURANCE, "CLAIM_STATUS")
-        val FILE_CLAIM = IntentSpec(Industry.INSURANCE, "FILE_CLAIM", readOnly = false)
-    }
-
-    val all: List<IntentSpec> = listOf(
-        Healthcare.NEXT_APPOINTMENT, Healthcare.LIST_APPOINTMENTS, Healthcare.BOOK_APPOINTMENT,
-        Healthcare.LIST_MEDICATIONS, Healthcare.LIST_ALLERGIES, Healthcare.LIST_DOCTORS,
-        Banking.SPENDING_SUMMARY, Banking.ACCOUNT_BALANCE, Banking.LIST_SUBSCRIPTIONS,
-        Banking.EXPLAIN_CHARGE, Banking.DISPUTE_CHARGE,
-        Retail.TRACK_ORDER, Retail.RECENT_PURCHASES, Retail.RETURN_WINDOW, Retail.START_RETURN,
-        Insurance.COVERAGE_SUMMARY, Insurance.VISIT_COVERED, Insurance.CLAIM_STATUS, Insurance.FILE_CLAIM,
-    )
-
-    private val byKey: Map<Pair<Industry, String>, IntentSpec> = all.associateBy { it.industry to it.name }
+    private val byKey: Map<IntentKey, IntentSpec> = all.associateBy { it.key }
+    private val byName: Map<String, IntentSpec> = all.reversed().associateBy { it.name }
 
     /** The intent with this industry and name, or null if the schema has none. */
-    fun find(industry: Industry?, name: String): IntentSpec? = industry?.let { byKey[it to name] }
+    fun find(industry: Industry?, name: String): IntentSpec? = industry?.let { byKey[IntentKey(it, name)] }
+
+    fun find(key: IntentKey): IntentSpec? = byKey[key]
+
+    /** The intent with this name in any industry, or null. */
+    fun named(name: String): IntentSpec? = byName[name]
 
     /**
      * True when [route] is allowed by the schema: either [Route.UNKNOWN], or a listed intent whose
@@ -82,4 +96,13 @@ object IntentSchema {
         val allowed = spec.slots.map { it.key }.toSet()
         return route.confidence in 0f..1f && route.slots.keys.all { it in allowed }
     }
+
+    companion object {
+        val EMPTY = IntentSchema(AgentCatalog.EMPTY)
+    }
+}
+
+/** Hands out the current [IntentSchema]. The app's one follows the agent catalog, including Agent Lab reloads. */
+fun interface IntentSchemaSource {
+    suspend fun current(): IntentSchema
 }

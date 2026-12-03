@@ -6,7 +6,7 @@ import org.junit.Test
 /** Keeps [RouterHardPhrases] honest: every phrase must be one the rules alone are unsure about. */
 class RouterHardPhrasesTest {
 
-    private val rules = RuleRouter()
+    private val rules = TestSchema.ruleRouter()
 
     @Test
     fun `the rules are unsure about every hard phrase`() {

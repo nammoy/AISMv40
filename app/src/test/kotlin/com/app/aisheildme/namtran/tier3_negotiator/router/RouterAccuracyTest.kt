@@ -6,7 +6,7 @@ import org.junit.Test
 /** Phase 1 exit criterion: the router gets at least 90% of the fixed phrase set right. */
 class RouterAccuracyTest {
 
-    private val router = RuleRouter()
+    private val router = TestSchema.ruleRouter()
 
     @Test
     fun `rule router meets the 90 percent accuracy bar on the fixed phrase set`() {
@@ -26,7 +26,7 @@ class RouterAccuracyTest {
         val phrases = RouterPhraseSet.phrases
         assertTrue("Only ${phrases.size} phrases", phrases.size >= 100)
         val covered = phrases.mapNotNull { it.expected }.toSet()
-        val missing = IntentSchema.all.filterNot { it in covered }
+        val missing = TestSchema.real.all.map { it.key }.filterNot { it in covered }
         assertTrue("No phrases for ${missing.map { it.name }}", missing.isEmpty())
         assertTrue("No out-of-scope phrases", phrases.any { it.expected == null })
     }
@@ -35,13 +35,19 @@ class RouterAccuracyTest {
     fun `every route the rule router returns fits the schema`() {
         RouterPhraseSet.phrases.forEach { phrase ->
             val route = router.classify(phrase.text)
-            assertTrue("\"${phrase.text}\" gave $route", IntentSchema.isValid(route))
+            assertTrue("\"${phrase.text}\" gave $route", TestSchema.real.isValid(route))
         }
     }
 
-    private fun isCorrect(route: Route, expected: IntentSpec?): Boolean =
-        if (expected == null) route.isUnknown
-        else route.industry == expected.industry && route.intent == expected.name
+    /**
+     * Step 2.0b exit check: with the rules read from the agent catalog, the rule router still gets
+     * every phrase of the fixed set right, as the hard-coded rules did.
+     */
+    @Test
+    fun `rule router from the catalog gets the whole fixed set right`() {
+        val misses = RouterPhraseSet.phrases.filterNot { isCorrect(router.classify(it.text), it.expected) }
+        assertTrue(misses.joinToString("\n") { "\"${it.text}\" -> ${router.classify(it.text).intent}" }, misses.isEmpty())
+    }
 
     private companion object {
         const val REQUIRED = 0.90

@@ -2,6 +2,7 @@ package com.app.aisheildme.namtran.tier3_negotiator.llm
 
 import com.app.aisheildme.namtran.tier3_negotiator.router.Industry
 import com.app.aisheildme.namtran.tier3_negotiator.router.Route
+import com.app.aisheildme.namtran.tier3_negotiator.router.TestSchema
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -9,13 +10,13 @@ import org.junit.Test
 class JsonGuardTest {
 
     private fun ok(output: String): Route {
-        val result = JsonGuard.parseRoute(output)
+        val result = JsonGuard.parseRoute(output, TestSchema.real)
         assertTrue("Expected Ok for: $output, got $result", result is JsonGuard.Result.Ok)
         return (result as JsonGuard.Result.Ok).route
     }
 
     private fun invalid(output: String): String {
-        val result = JsonGuard.parseRoute(output)
+        val result = JsonGuard.parseRoute(output, TestSchema.real)
         assertTrue("Expected Invalid for: $output, got $result", result is JsonGuard.Result.Invalid)
         return (result as JsonGuard.Result.Invalid).error
     }

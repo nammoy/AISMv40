@@ -13,7 +13,8 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.floatOrNull
 
 /**
- * Turns model output into a [Route] the schema allows, or says why it can't. The model's text is
+ * Turns model output into a [Route] the given [IntentSchema] (built from the agent catalog) allows,
+ * or says why it can't. The model's text is
  * untrusted: only the fixed fields are read, every value is checked, and anything else is ignored.
  *
  * Rejected (the caller may retry once): no JSON object, an intent the schema doesn't list, a
@@ -38,11 +39,6 @@ object JsonGuard {
     )
     private val SURNAME = Regex("""[A-Za-z][A-Za-z'\-]{0,39}""")
 
-    private val BY_NAME: Map<String, com.app.aisheildme.namtran.tier3_negotiator.router.IntentSpec> =
-        IntentSchema.all.associateBy { it.name }.also {
-            check(it.size == IntentSchema.all.size) { "Intent names must be unique across industries" }
-        }
-
     /**
      * "book appointment", "HEALTHCARE BOOK_APPOINTMENT" and "healthcare_book_appointment" all become
      * BOOK_APPOINTMENT: upper case, spaces and hyphens to underscores, and a leading industry name dropped
@@ -54,7 +50,7 @@ object JsonGuard {
         return name
     }
 
-    fun parseRoute(output: String): Result {
+    fun parseRoute(output: String, schema: IntentSchema): Result {
         val obj = extractObject(output) ?: return Result.Invalid("no JSON object found")
 
         val rawIntent = obj.string("intent") ?: return Result.Invalid("missing \"intent\"")
@@ -63,7 +59,7 @@ object JsonGuard {
 
         // Intent names are unique across industries, so the intent decides the industry; any
         // "industry" field the model adds is ignored rather than trusted.
-        val spec = BY_NAME[intent] ?: return Result.Invalid("\"$rawIntent\" is not one of the listed intents")
+        val spec = schema.named(intent) ?: return Result.Invalid("\"$rawIntent\" is not one of the listed intents")
         val industry = spec.industry
 
         val confidence = when (val raw = obj["confidence"]) {
@@ -82,7 +78,7 @@ object JsonGuard {
         }
 
         val route = Route(industry = industry, intent = intent, slots = slots, confidence = confidence)
-        return if (IntentSchema.isValid(route)) Result.Ok(route) else Result.Invalid("route does not fit the schema")
+        return if (schema.isValid(route)) Result.Ok(route) else Result.Invalid("route does not fit the schema")
     }
 
     /** The first balanced `{...}` in [text], parsed; tolerates code fences and prose around it. */

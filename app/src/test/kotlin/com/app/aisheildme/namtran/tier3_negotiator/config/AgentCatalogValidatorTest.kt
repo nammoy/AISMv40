@@ -156,4 +156,18 @@ class AgentCatalogValidatorTest {
         requires_approval = approval,
         impl_key = code,
     )
+
+    // ---- Router checks (step 2.0b) ----
+
+    @Test fun an_intent_name_used_by_two_agents_is_an_error_for_the_second() =
+        assertError(base.editIntent("BANKING.ACCOUNT_BALANCE") { it.copy(name = "LIST_ALLERGIES") }, "intent name LIST_ALLERGIES is also used by HEALTHCARE", "BANKING")
+
+    @Test fun a_missing_routing_prompt_is_an_error() =
+        assertError(base.copy(prompts = base.prompts.filterNot { it.template_code == "router.retry" }), "routing prompt router.retry is missing")
+
+    @Test fun a_routing_prompt_with_other_placeholders_is_an_error() =
+        assertError(
+            base.copy(prompts = base.prompts.map { if (it.template_code == "router.classify") it.copy(body = it.body.replace("{{examples}}", "")) else it }),
+            "routing prompt router.classify must use exactly",
+        )
 }

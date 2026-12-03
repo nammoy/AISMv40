@@ -17,6 +17,7 @@ import com.app.aisheildme.namtran.tier3_negotiator.config.seed.AgentConfigSeeder
 import com.app.aisheildme.namtran.tier3_negotiator.orchestrator.CurrentUser
 import com.app.aisheildme.namtran.tier3_negotiator.router.IntentRouter
 import com.app.aisheildme.namtran.tier3_negotiator.router.IntentSchema
+import com.app.aisheildme.namtran.tier3_negotiator.router.IntentSchemaSource
 import com.app.aisheildme.namtran.tier3_negotiator.router.Route
 import com.app.aisheildme.namtran.tier3_negotiator.router.RouteSource
 import com.app.aisheildme.namtran.tier3_negotiator.router.RuleRouter
@@ -44,6 +45,7 @@ class AgentLabViewModel @Inject constructor(
     private val ai: OnDeviceAi,
     private val sampleData: HealthSampleData,
     private val catalogs: AgentCatalogProvider,
+    private val schemas: IntentSchemaSource,
 ) : ViewModel() {
 
     /** What the router returned for one sentence, plus what the schema says about it. */
@@ -185,11 +187,12 @@ class AgentLabViewModel @Inject constructor(
 
         viewModelScope.launch {
             try {
-                val rulesRoute = rules.classify(text)
+                val schema = schemas.current()
+                val rulesRoute = rules.classify(text, schema)
                 val started = System.nanoTime()
                 val route = router.route(text)
                 val millis = (System.nanoTime() - started) / 1_000_000
-                addOrReplace(Run(id, text, route.toView(millis, rulesRoute), emptyList()))
+                addOrReplace(Run(id, text, route.toView(millis, rulesRoute, schema), emptyList()))
 
                 // The orchestrator routes again; the hybrid router's cache makes that free.
                 negotiator.submit(UserInput(text)).collect { update ->
@@ -257,15 +260,15 @@ class AgentLabViewModel @Inject constructor(
         _state.update { it.copy(signedIn = true, audit = rows) }
     }
 
-    private fun Route.toView(millis: Long, rulesRoute: Route): RouteView {
-        val spec = IntentSchema.find(industry, intent)
+    private fun Route.toView(millis: Long, rulesRoute: Route, schema: IntentSchema): RouteView {
+        val spec = schema.find(industry, intent)
         return RouteView(
             industry = industry?.name ?: "—",
             intent = intent,
             confidence = confidence,
             slots = slots,
             readOnly = spec?.readOnly,
-            schemaValid = IntentSchema.isValid(this),
+            schemaValid = schema.isValid(this),
             millis = millis,
             source = source,
             note = note,

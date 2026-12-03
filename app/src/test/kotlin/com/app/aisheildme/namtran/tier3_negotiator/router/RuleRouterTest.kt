@@ -1,6 +1,6 @@
 package com.app.aisheildme.namtran.tier3_negotiator.router
 
-import com.app.aisheildme.namtran.tier3_negotiator.router.IntentSchema.Healthcare
+import com.app.aisheildme.namtran.tier3_negotiator.router.TestIntents.Healthcare
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -9,9 +9,9 @@ import org.junit.Test
 
 class RuleRouterTest {
 
-    private val router = RuleRouter()
+    private val router = TestSchema.ruleRouter()
 
-    private fun assertRoutes(text: String, expected: IntentSpec) {
+    private fun assertRoutes(text: String, expected: IntentKey) {
         val route = router.classify(text)
         assertEquals("industry for \"$text\"", expected.industry, route.industry)
         assertEquals("intent for \"$text\"", expected.name, route.intent)
@@ -90,8 +90,8 @@ class RuleRouterTest {
 
     @Test
     fun `excluded terms rule an intent out`() {
-        assertRoutes("list my recurring charges", IntentSchema.Banking.LIST_SUBSCRIPTIONS)
-        assertRoutes("Dispute a charge on my credit card", IntentSchema.Banking.DISPUTE_CHARGE)
-        assertRoutes("Request a refund for my purchase", IntentSchema.Retail.START_RETURN)
+        assertRoutes("list my recurring charges", TestIntents.Banking.LIST_SUBSCRIPTIONS)
+        assertRoutes("Dispute a charge on my credit card", TestIntents.Banking.DISPUTE_CHARGE)
+        assertRoutes("Request a refund for my purchase", TestIntents.Retail.START_RETURN)
     }
 }

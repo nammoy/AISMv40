@@ -16,7 +16,7 @@ import com.app.aisheildme.namtran.tier3_negotiator.orchestrator.DataNeeds
 import com.app.aisheildme.namtran.tier3_negotiator.orchestrator.StepResult
 import com.app.aisheildme.namtran.tier3_negotiator.orchestrator.TaskScope
 import com.app.aisheildme.namtran.tier3_negotiator.router.Industry
-import com.app.aisheildme.namtran.tier3_negotiator.router.IntentSchema.Healthcare
+import com.app.aisheildme.namtran.tier3_negotiator.router.IntentKey
 import com.app.aisheildme.namtran.tier3_negotiator.router.Route
 import com.app.aisheildme.namtran.tier3_negotiator.router.Slot
 import java.time.Clock
@@ -35,26 +35,23 @@ class HealthcareAgent @Inject constructor(
 ) : IndustryAgent {
 
     override val industry = Industry.HEALTHCARE
-    override val intents = setOf(
-        Healthcare.NEXT_APPOINTMENT, Healthcare.LIST_APPOINTMENTS, Healthcare.BOOK_APPOINTMENT,
-        Healthcare.LIST_MEDICATIONS, Healthcare.LIST_ALLERGIES, Healthcare.LIST_DOCTORS,
-    )
+    override val intents = setOf(NEXT_APPOINTMENT, LIST_APPOINTMENTS, BOOK_APPOINTMENT, LIST_MEDICATIONS, LIST_ALLERGIES, LIST_DOCTORS)
 
     override fun needs(route: Route): DataNeeds = when (route.intent) {
-        Healthcare.NEXT_APPOINTMENT.name, Healthcare.LIST_APPOINTMENTS.name ->
+        NEXT_APPOINTMENT.name, LIST_APPOINTMENTS.name ->
             DataNeeds(VaultDomain.DOCTOR, setOf(DataCategory.RESERVATION_DETAILS, DataCategory.HEALTH_PROVIDERS))
-        Healthcare.LIST_DOCTORS.name ->
+        LIST_DOCTORS.name ->
             DataNeeds(VaultDomain.DOCTOR, setOf(DataCategory.HEALTH_PROVIDERS))
-        Healthcare.LIST_MEDICATIONS.name ->
+        LIST_MEDICATIONS.name ->
             DataNeeds(VaultDomain.PERSONAL_HEALTH, setOf(DataCategory.HEALTH_MEDICATIONS, DataCategory.HEALTH_PROVIDERS))
-        Healthcare.LIST_ALLERGIES.name ->
+        LIST_ALLERGIES.name ->
             DataNeeds(VaultDomain.PERSONAL_HEALTH, setOf(DataCategory.HEALTH_ALLERGIES))
         else -> DataNeeds.NONE
     }
 
     override suspend fun start(scope: TaskScope): StepResult {
         val route = scope.route
-        if (route.intent == Healthcare.BOOK_APPOINTMENT.name) return bookingNotYet()
+        if (route.intent == BOOK_APPOINTMENT.name) return bookingNotYet()
 
         val reads = ConsentedHealthReads(vault, scope.consent, scope.userId)
         val needs = needs(route)
@@ -62,11 +59,11 @@ class HealthcareAgent @Inject constructor(
         val doctor = route.slots[Slot.DOCTOR_NAME.key]
 
         val (text, count) = when (route.intent) {
-            Healthcare.NEXT_APPOINTMENT.name -> nextAppointment(reads, times, doctor)
-            Healthcare.LIST_APPOINTMENTS.name -> listAppointments(reads, times, route.slots[Slot.TIME_RANGE.key], doctor)
-            Healthcare.LIST_MEDICATIONS.name -> listMedications(reads, times)
-            Healthcare.LIST_ALLERGIES.name -> listAllergies(reads)
-            Healthcare.LIST_DOCTORS.name -> listDoctors(reads, times, doctor)
+            NEXT_APPOINTMENT.name -> nextAppointment(reads, times, doctor)
+            LIST_APPOINTMENTS.name -> listAppointments(reads, times, route.slots[Slot.TIME_RANGE.key], doctor)
+            LIST_MEDICATIONS.name -> listMedications(reads, times)
+            LIST_ALLERGIES.name -> listAllergies(reads)
+            LIST_DOCTORS.name -> listDoctors(reads, times, doctor)
             else -> return StepResult.Fail("The Healthcare agent can't handle ${route.intent}.")
         }
         return StepResult.Answer(
@@ -216,9 +213,9 @@ class HealthcareAgent @Inject constructor(
 
     private fun provenance(count: Int, intent: String): String {
         val what = when (intent) {
-            Healthcare.LIST_MEDICATIONS.name -> "medication"
-            Healthcare.LIST_ALLERGIES.name -> "allergy"
-            Healthcare.LIST_DOCTORS.name -> "doctor"
+            LIST_MEDICATIONS.name -> "medication"
+            LIST_ALLERGIES.name -> "allergy"
+            LIST_DOCTORS.name -> "doctor"
             else -> "appointment"
         }
         val records = when (count) {
@@ -229,8 +226,17 @@ class HealthcareAgent @Inject constructor(
         return "Processed on-device · source: your vault ($records)"
     }
 
-    private companion object {
-        val ACTIVE_BOOKINGS = setOf(ReservationStatus.REQUESTED, ReservationStatus.BOOKED, ReservationStatus.CHECKED_IN)
-        const val SAMPLE_MARK = "(sample)"
+    companion object {
+        // The intents this agent's code answers. What they mean (slots, terms, read-only) is in
+        // assets/agent_config/agents/healthcare.json; HealthcareAgentTest checks the two agree.
+        val NEXT_APPOINTMENT = IntentKey(Industry.HEALTHCARE, "NEXT_APPOINTMENT")
+        val LIST_APPOINTMENTS = IntentKey(Industry.HEALTHCARE, "LIST_APPOINTMENTS")
+        val BOOK_APPOINTMENT = IntentKey(Industry.HEALTHCARE, "BOOK_APPOINTMENT")
+        val LIST_MEDICATIONS = IntentKey(Industry.HEALTHCARE, "LIST_MEDICATIONS")
+        val LIST_ALLERGIES = IntentKey(Industry.HEALTHCARE, "LIST_ALLERGIES")
+        val LIST_DOCTORS = IntentKey(Industry.HEALTHCARE, "LIST_DOCTORS")
+
+        private val ACTIVE_BOOKINGS = setOf(ReservationStatus.REQUESTED, ReservationStatus.BOOKED, ReservationStatus.CHECKED_IN)
+        private const val SAMPLE_MARK = "(sample)"
     }
 }

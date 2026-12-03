@@ -1,12 +1,12 @@
 package com.app.aisheildme.namtran.tier3_negotiator.router
 
-import com.app.aisheildme.namtran.tier3_negotiator.router.IntentSchema.Banking
-import com.app.aisheildme.namtran.tier3_negotiator.router.IntentSchema.Healthcare
-import com.app.aisheildme.namtran.tier3_negotiator.router.IntentSchema.Insurance
-import com.app.aisheildme.namtran.tier3_negotiator.router.IntentSchema.Retail
+import com.app.aisheildme.namtran.tier3_negotiator.router.TestIntents.Banking
+import com.app.aisheildme.namtran.tier3_negotiator.router.TestIntents.Healthcare
+import com.app.aisheildme.namtran.tier3_negotiator.router.TestIntents.Insurance
+import com.app.aisheildme.namtran.tier3_negotiator.router.TestIntents.Retail
 
 /** One phrase and where it should go; a null [expected] means the router should return UNKNOWN. */
-data class LabeledPhrase(val text: String, val expected: IntentSpec?)
+data class LabeledPhrase(val text: String, val expected: IntentKey?)
 
 /**
  * The fixed phrase set for the Phase 1 exit criterion (routing accuracy of at least 90%). Phrases are
@@ -16,7 +16,7 @@ data class LabeledPhrase(val text: String, val expected: IntentSpec?)
  */
 object RouterPhraseSet {
 
-    private fun p(text: String, expected: IntentSpec?) = LabeledPhrase(text, expected)
+    private fun p(text: String, expected: IntentKey?) = LabeledPhrase(text, expected)
 
     val phrases: List<LabeledPhrase> = listOf(
         // Healthcare: next appointment

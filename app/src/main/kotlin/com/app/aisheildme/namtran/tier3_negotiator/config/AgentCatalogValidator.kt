@@ -5,6 +5,7 @@ import com.app.aisheildme.namtran.tier2_vault.gateway.DataCategory
 import com.app.aisheildme.namtran.tier3_negotiator.config.db.PolicyScopeType
 import com.app.aisheildme.namtran.tier3_negotiator.config.db.SideEffect
 import com.app.aisheildme.namtran.tier3_negotiator.config.db.StepType
+import com.app.aisheildme.namtran.tier3_negotiator.llm.PromptTemplates
 import com.app.aisheildme.namtran.tier3_negotiator.policy.Purpose
 import com.app.aisheildme.namtran.tier3_negotiator.router.Industry
 import com.app.aisheildme.namtran.tier3_negotiator.router.Slot
@@ -56,7 +57,7 @@ class AgentCatalogValidator(
             agent.vaultDomains.filterNot { it in domainNames }.forEach { error(a, "unknown vault domain $it") }
             if (agent.handlerKey != null && agent.handlerKey !in handlerKeys) error(a, "unknown handler_key ${agent.handlerKey}")
             if (agent.enabled && agent.intents.none { it.enabled }) warn(a, "has no enabled intents")
-            // Until step 2.0b, a route carries an Industry enum, so other agent codes can't be routed to.
+            // A route still carries an Industry enum, so other agent codes can't be routed to yet.
             if (a !in industryNames) warn(a, "can't be routed to yet: routes still use the Industry enum")
 
             for (intent in agent.intents) {
@@ -103,6 +104,11 @@ class AgentCatalogValidator(
                     error(a, "workflow $workflow calls $it, which is not granted to the agent")
                 }
             }
+        }
+
+        // Routing returns an intent by name alone, so names must be unique across agents.
+        catalog.intents.groupBy { it.name }.filterValues { it.size > 1 }.forEach { (name, intents) ->
+            intents.drop(1).forEach { error(it.agentCode, "intent name $name is also used by ${intents.first().agentCode}") }
         }
 
         // ---- Few-shot examples ----
@@ -156,6 +162,16 @@ class AgentCatalogValidator(
             // Braces that look like a placeholder but aren't one are almost always a typo.
             val stray = Regex("""\{\{[^}]*\}\}""").findAll(prompt.body).map { it.value }.filterNot { CatalogPrompt.PLACEHOLDER.matches(it) }
             stray.forEach { error(prompt.agentCode, "$p: malformed placeholder $it") }
+        }
+
+        // The router's prompts must exist and use exactly the placeholders the router fills in.
+        for ((code, expected) in PromptTemplates.PLACEHOLDERS) {
+            val prompt = catalog.prompt(code)
+            if (prompt == null) {
+                error(null, "routing prompt $code is missing, so Gemini Nano can't route")
+            } else if (prompt.placeholders.toSet() != expected) {
+                error(null, "routing prompt $code must use exactly ${expected.sorted()}, not ${prompt.placeholders.sorted()}")
+            }
         }
 
         // ---- Workflows ----

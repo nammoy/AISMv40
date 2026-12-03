@@ -13,9 +13,9 @@ import com.app.aisheildme.namtran.tier3_negotiator.memory.TaskContext
 import com.app.aisheildme.namtran.tier3_negotiator.orchestrator.StepResult
 import com.app.aisheildme.namtran.tier3_negotiator.orchestrator.TaskScope
 import com.app.aisheildme.namtran.tier3_negotiator.policy.PolicyDecision
-import com.app.aisheildme.namtran.tier3_negotiator.router.IntentSchema.Healthcare
-import com.app.aisheildme.namtran.tier3_negotiator.router.IntentSpec
+import com.app.aisheildme.namtran.tier3_negotiator.router.IntentKey
 import com.app.aisheildme.namtran.tier3_negotiator.router.Route
+import com.app.aisheildme.namtran.tier3_negotiator.router.TestIntents.Healthcare
 import com.app.aisheildme.namtran.tier4_vendor.HealthRecordFiles
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -83,7 +83,7 @@ class HealthRecordImporterCcdaTest {
         importer.import(userId, draft, draft.itemKeys.toSet())
         val agent = HealthcareAgent(RoomHealthVault(db.clinicalDao()), Clock.fixed(Instant.parse("2026-12-01T17:00:00Z"), zone))
 
-        suspend fun ask(intent: IntentSpec): String {
+        suspend fun ask(intent: IntentKey): String {
             val route = Route(intent.industry, intent.name, confidence = 1f)
             val consent = PolicyDecision(AiDecision.APPROVE, "test", agent.needs(route).categories, emptySet())
             return (agent.start(TaskScope("t", userId, route, TaskContext(), consent)) as StepResult.Answer).text

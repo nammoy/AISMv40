@@ -11,28 +11,39 @@ import javax.inject.Singleton
  * slow or gives an invalid reply, the rules' answer stands. Routing therefore always works, with
  * or without the model.
  *
+ * Both stages use the same [IntentSchema] snapshot for one message, taken from the agent catalog.
  * Nano's answers are cached for the last [CACHE_SIZE] messages, so routing the same text twice
- * (for example a screen previewing a route, then submitting it) costs one model call.
+ * (for example a screen previewing a route, then submitting it) costs one model call; the cache is
+ * dropped when the catalog changes.
  */
 @Singleton
 class HybridRouter @Inject constructor(
     private val rules: RuleRouter,
     private val nano: NanoRouter,
+    private val schemas: IntentSchemaSource,
 ) : IntentRouter {
 
     private val cache = object : LinkedHashMap<String, Route>(CACHE_SIZE, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Route>?) = size > CACHE_SIZE
     }
+    private var cacheSchema: IntentSchema? = null
     private val cacheLock = Mutex()
 
     override suspend fun route(text: String): Route {
-        val ruled = rules.classify(text)
+        val schema = schemas.current()
+        val ruled = rules.classify(text, schema)
         if (ruled.confidence >= RuleRouter.CONFIDENT) return ruled.copy(source = RouteSource.RULES)
 
         val key = text.trim().lowercase()
-        cacheLock.withLock { cache[key] }?.let { return it }
+        cacheLock.withLock {
+            if (cacheSchema !== schema) {
+                cache.clear()
+                cacheSchema = schema
+            }
+            cache[key]
+        }?.let { return it }
 
-        val outcome = nano.route(text)
+        val outcome = nano.route(text, schema)
         val nanoRoute = outcome.route
         val chosen = when {
             nanoRoute == null ->
@@ -44,7 +55,7 @@ class HybridRouter @Inject constructor(
                 nanoRoute.copy(source = RouteSource.NANO, note = "Gemini Nano, ${outcome.millis} ms")
         }
         // Only cache real model answers; a failure (e.g. model still downloading) should be retried next time.
-        if (nanoRoute != null) cacheLock.withLock { cache[key] = chosen }
+        if (nanoRoute != null) cacheLock.withLock { if (cacheSchema === schema) cache[key] = chosen }
         return chosen
     }
 

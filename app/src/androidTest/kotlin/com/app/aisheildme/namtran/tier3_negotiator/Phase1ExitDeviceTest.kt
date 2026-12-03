@@ -26,11 +26,10 @@ import com.app.aisheildme.namtran.tier3_negotiator.orchestrator.TaskStore
 import com.app.aisheildme.namtran.tier3_negotiator.orchestrator.UnsupportedRequestHandler
 import com.app.aisheildme.namtran.tier3_negotiator.policy.PolicyEngine
 import com.app.aisheildme.namtran.tier3_negotiator.policy.PolicyGate
-import com.app.aisheildme.namtran.tier3_negotiator.router.HybridRouter
+import com.app.aisheildme.namtran.tier3_negotiator.router.DeviceSchema
 import com.app.aisheildme.namtran.tier3_negotiator.router.NanoRouter
 import com.app.aisheildme.namtran.tier3_negotiator.router.RouterHardPhrases
 import com.app.aisheildme.namtran.tier3_negotiator.router.RouterPhraseSet
-import com.app.aisheildme.namtran.tier3_negotiator.router.RuleRouter
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -88,7 +87,7 @@ class Phase1ExitDeviceTest {
         val orchestrator = Orchestrator(
             engine = TaskEngine(store),
             store = store,
-            router = HybridRouter(RuleRouter(), NanoRouter(NanoRuntime(ai))),
+            router = DeviceSchema.hybridRouter(NanoRouter(NanoRuntime(ai))),
             handlers = DefaultHandlerRegistry(
                 UnsupportedRequestHandler(),
                 listOf(HealthcareAgent(RoomHealthVault(db.clinicalDao()), clock)),

@@ -28,10 +28,11 @@ import com.app.aisheildme.namtran.tier3_negotiator.policy.PolicyDecision
 import com.app.aisheildme.namtran.tier3_negotiator.policy.PolicyEngine
 import com.app.aisheildme.namtran.tier3_negotiator.policy.PolicyGate
 import com.app.aisheildme.namtran.tier3_negotiator.router.IntentRouter
-import com.app.aisheildme.namtran.tier3_negotiator.router.IntentSchema.Healthcare
-import com.app.aisheildme.namtran.tier3_negotiator.router.IntentSpec
+import com.app.aisheildme.namtran.tier3_negotiator.router.IntentKey
+import com.app.aisheildme.namtran.tier3_negotiator.router.TestIntents.Healthcare
 import com.app.aisheildme.namtran.tier3_negotiator.router.Route
-import com.app.aisheildme.namtran.tier3_negotiator.router.RuleRouter
+import com.app.aisheildme.namtran.tier3_negotiator.router.TestSchema
+import com.app.aisheildme.namtran.tier3_negotiator.router.classify
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -74,15 +75,15 @@ class HealthcareAgentTest {
 
     private suspend fun withSamples() = HealthSampleData(db, clock).add(userId)
 
-    private fun allowAll(intent: IntentSpec) = PolicyDecision(
+    private fun allowAll(intent: IntentKey) = PolicyDecision(
         decision = AiDecision.APPROVE, reason = "test",
         allowed = agent.needs(route(intent)).categories, withheld = emptySet(),
     )
 
-    private fun route(intent: IntentSpec, slots: Map<String, String> = emptyMap()) =
+    private fun route(intent: IntentKey, slots: Map<String, String> = emptyMap()) =
         Route(intent.industry, intent.name, slots, confidence = 1f)
 
-    private suspend fun ask(intent: IntentSpec, slots: Map<String, String> = emptyMap(), consent: PolicyDecision? = allowAll(intent)): StepResult.Answer {
+    private suspend fun ask(intent: IntentKey, slots: Map<String, String> = emptyMap(), consent: PolicyDecision? = allowAll(intent)): StepResult.Answer {
         val scope = TaskScope("t1", userId, route(intent, slots), TaskContext(), consent)
         return agent.start(scope) as StepResult.Answer
     }
@@ -237,7 +238,7 @@ class HealthcareAgentTest {
     @Test fun orchestrator_answers_from_the_vault_with_exactly_one_audit_row() = runTest {
         withSamples()
         val store = TaskStore(RoomTaskVault(db.negotiatorTaskDao()))
-        val rules = RuleRouter()
+        val rules = TestSchema.ruleRouter()
         val orchestrator = Orchestrator(
             engine = TaskEngine(store),
             store = store,
@@ -281,5 +282,13 @@ class HealthcareAgentTest {
         assertTrue(db.clinicalDao().userMedications(userId).isEmpty())
         assertTrue(db.clinicalDao().userDoctors(userId).isEmpty())
         assertTrue(db.clinicalDao().reservations(userId).isEmpty())
+    }
+
+    // ---- The agent's code and the seed files agree ----
+
+    @Test fun the_agent_answers_exactly_the_healthcare_intents_in_the_seed_files() {
+        val seeded = TestSchema.real.all.filter { it.industry == agent.industry }.map { it.key }.toSet()
+        assertEquals(seeded, agent.intents)
+        assertEquals(seeded, Healthcare.run { setOf(NEXT_APPOINTMENT, LIST_APPOINTMENTS, BOOK_APPOINTMENT, LIST_MEDICATIONS, LIST_ALLERGIES, LIST_DOCTORS) })
     }
 }
