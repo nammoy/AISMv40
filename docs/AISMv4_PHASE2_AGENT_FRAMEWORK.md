@@ -333,7 +333,26 @@ yet except Agent Lab; the router switches over in 2.0b.
 | Wiring | `tier3_negotiator/di/AgentConfigModule.kt` |
 | Agent Lab | "CONFIG" row: counts, problems found, Reload |
 | Tests | `AgentCatalogParityTest` (intents, slots, read-only flags, descriptions, every rule-router term, few-shot examples and both routing prompts match the hard-coded versions character for character), `AgentCatalogValidatorTest`, `AgentConfigSeedParserTest`, `AgentConfigSeederTest` (Robolectric: round trip, no-op reload, edited file, broken file, empty config, failing agent switched off, assets packaged) |
-| Temporary | `RuleRouter.RULES`, `PromptTemplates.SLOT_HELP` / `EXAMPLES` are `internal` for the parity test; 2.0b removes them |
+| Temporary | `RuleRouter.RULES`, `PromptTemplates.SLOT_HELP` / `EXAMPLES` were `internal` for the parity test; removed in 2.0b |
+### 2.0b status: done (2026-12-02)
+
+The router reads everything from the catalog: rule terms, intent list, descriptions, slots,
+read-only flags, few-shot examples, the routing and retry prompt text, temperature and output
+limit. The hard-coded lists in `IntentSchema`, `RuleRouter` and `PromptTemplates` are deleted.
+336 unit tests pass; on the Pixel the fixed set is 104/104 and the hard set 10/11 with Nano versus
+3/11 rules alone (same single miss as Phase 1: "Order a pizza" -> TRACK_ORDER); `Phase1ExitDeviceTest`
+passes (115/115 answered, one audit row each, 0 bytes on the network).
+
+| Item | Where |
+|---|---|
+| Schema | `router/IntentSchema.kt`: `IntentSchema(catalog)` is now a class built from one catalog snapshot: enabled intents of enabled agents whose code is an `Industry`, in seed order. `IntentKey(industry, name)` names an intent in code; `IntentSpec` carries slots, read-only, description and terms. `Slot` gains its prompt help line. `IntentSchemaSource` hands out the current schema |
+| Schema source | `config/CatalogIntentSchemas.kt`: rebuilds the schema only when `AgentCatalogProvider` holds a new catalog (first load or Agent Lab Reload); bound in `AgentConfigModule` |
+| Routers | `RuleRouter.classify(text, schema)` scores each intent's catalog terms (scoring maths unchanged, in code). `HybridRouter` takes one schema snapshot per message and passes it to both stages; Nano's answer cache is dropped when the catalog changes. `NanoRouter.route(text, schema)` takes temperature and token limit from the prompt rows; a missing or broken routing prompt means no model call and the rules' answer stands |
+| Prompts / guard | `PromptTemplates.routing` / `routingRetry` render `router.classify` / `router.retry` from the catalog (examples of switched-off agents are left out). `JsonGuard.parseRoute(output, schema)` |
+| Agents | `IndustryAgent.intents` is a set of `IntentKey`; `HealthcareAgent` names its six intents in its companion and a test checks they equal the seed file's HEALTHCARE intents |
+| Validator | New errors: an intent name used by two agents; a routing prompt missing or not using exactly its placeholders |
+| Tests | `RouterCatalogParityTest` (replaces `AgentCatalogParityTest`): routing and retry prompts match `src/test/resources/router/phase1-routing-prompts.txt`, rendered by the Phase 1 code at 8b8a589, character for character. `RouterAccuracyTest` now also requires the whole fixed set. Test intent names live in `sharedTest/.../TestIntents.kt`; JVM tests use `TestSchema` (real seed files), device tests `DeviceSchema` (the APK's assets) |
+| Still in code | A route carries the `Industry` enum, so an agent whose code is not an industry is valid config but can't be routed to yet (warning); this changes with the demo agent in 2.0f |
 
 ## 9. Risks
 
