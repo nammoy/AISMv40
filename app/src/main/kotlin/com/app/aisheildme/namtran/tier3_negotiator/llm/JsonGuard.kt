@@ -44,9 +44,9 @@ object JsonGuard {
      * BOOK_APPOINTMENT: upper case, spaces and hyphens to underscores, and a leading industry name dropped
      * (small models often copy the industry into the intent).
      */
-    internal fun normalizeIntent(raw: String): String {
+    internal fun normalizeIntent(raw: String, agents: Collection<Industry> = Industry.entries): String {
         var name = raw.trim().uppercase().replace(Regex("[\\s\\-]+"), "_")
-        Industry.entries.firstOrNull { name.startsWith(it.name + "_") }?.let { name = name.removePrefix(it.name + "_") }
+        agents.firstOrNull { name.startsWith(it.name + "_") }?.let { name = name.removePrefix(it.name + "_") }
         return name
     }
 
@@ -54,7 +54,7 @@ object JsonGuard {
         val obj = extractObject(output) ?: return Result.Invalid("no JSON object found")
 
         val rawIntent = obj.string("intent") ?: return Result.Invalid("missing \"intent\"")
-        val intent = normalizeIntent(rawIntent)
+        val intent = normalizeIntent(rawIntent, schema.agents)
         if (intent == Route.UNKNOWN_INTENT) return Result.Ok(Route.UNKNOWN)
 
         // Intent names are unique across industries, so the intent decides the industry; any

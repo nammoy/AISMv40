@@ -2,8 +2,25 @@ package com.app.aisheildme.namtran.tier3_negotiator.router
 
 import javax.inject.Inject
 
-/** The four industries the negotiator has agents for. */
-enum class Industry { HEALTHCARE, BANKING, RETAIL, INSURANCE }
+/**
+ * The agent a route goes to: an `agent_registry.agent_code`. Until step 2.0f this was an enum of the
+ * four industries; now any agent defined in the catalog can be routed to, so adding an agent needs
+ * no code change. The four built-in agents keep their constants.
+ */
+@JvmInline
+value class Industry(val name: String) {
+    override fun toString(): String = name
+
+    companion object {
+        val HEALTHCARE = Industry("HEALTHCARE")
+        val BANKING = Industry("BANKING")
+        val RETAIL = Industry("RETAIL")
+        val INSURANCE = Industry("INSURANCE")
+
+        /** The built-in agents (others come from the catalog). */
+        val entries: List<Industry> = listOf(HEALTHCARE, BANKING, RETAIL, INSURANCE)
+    }
+}
 
 /** Which stage of routing produced a [Route]. */
 enum class RouteSource {

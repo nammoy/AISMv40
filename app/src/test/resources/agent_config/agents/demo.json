@@ -1,0 +1,61 @@
+{
+  "agent": {
+    "code": "DEMO",
+    "display_name": "Demo",
+    "description": "Test-only agent defined purely in configuration (step 2.0f): asks, reads one doctor, branches, answers",
+    "vault_domains": ["DOCTOR"],
+    "sort_order": 99
+  },
+  "intents": [
+    {
+      "name": "PICK_DOCTOR",
+      "description": "the demo: find one of the user's doctors by last name",
+      "workflow": "demo.pick_doctor",
+      "terms": {
+        "all": [["demo"]]
+      }
+    }
+  ],
+  "agent_tools": [
+    { "tool": "vault.health.doctors", "max_calls_per_task": 1 }
+  ],
+  "workflows": [
+    {
+      "code": "demo.pick_doctor",
+      "steps": [
+        { "type": "ASK_USER", "prompt": "demo.which_doctor", "output": "doctor" },
+        { "type": "TOOL", "tool": "vault.health.doctors", "input": { "doctor_name": "out.doctor" }, "output": "found" },
+        { "type": "BRANCH", "condition": "empty(found)", "next": 5 },
+        { "type": "ANSWER", "prompt": "demo.found" },
+        { "type": "ANSWER", "prompt": "demo.not_found" }
+      ]
+    }
+  ],
+  "prompts": [
+    {
+      "code": "demo.which_doctor",
+      "purpose": "ANSWER",
+      "body": ["Demo: which doctor? Give me a last name."]
+    },
+    {
+      "code": "demo.found",
+      "purpose": "ANSWER",
+      "body": ["Demo found: {{found}}"]
+    },
+    {
+      "code": "demo.not_found",
+      "purpose": "ANSWER",
+      "body": ["Demo: no doctor called {{doctor}} in your vault."]
+    }
+  ],
+  "policy_rules": [
+    {
+      "code": "demo.one_doctor",
+      "scope_type": "AGENT",
+      "scope_value": "DEMO",
+      "effect": "LIMIT",
+      "params": { "max_records": 1 },
+      "reason": "the demo shows at most one doctor"
+    }
+  ]
+}

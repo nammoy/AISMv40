@@ -2,14 +2,18 @@ package com.app.aisheildme.namtran.tier3_negotiator.config
 
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.VaultDomain
 import com.app.aisheildme.namtran.tier2_vault.gateway.DataCategory
+import com.app.aisheildme.namtran.tier3_negotiator.config.db.PolicyEffect
 import com.app.aisheildme.namtran.tier3_negotiator.config.db.PolicyScopeType
 import com.app.aisheildme.namtran.tier3_negotiator.config.db.SideEffect
 import com.app.aisheildme.namtran.tier3_negotiator.config.db.StepType
 import com.app.aisheildme.namtran.tier3_negotiator.llm.PromptTemplates
+import com.app.aisheildme.namtran.tier3_negotiator.policy.PolicyRuleOverlay
 import com.app.aisheildme.namtran.tier3_negotiator.policy.Purpose
-import com.app.aisheildme.namtran.tier3_negotiator.router.Industry
 import com.app.aisheildme.namtran.tier3_negotiator.router.Slot
 import com.app.aisheildme.namtran.tier3_negotiator.workflow.WorkflowCondition
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 
 /** One problem found in the configuration. */
 data class CatalogIssue(
@@ -49,7 +53,6 @@ class AgentCatalogValidator(
         val domainNames = VaultDomain.entries.map { it.name }.toSet()
         val slotKeys = Slot.entries.map { it.key }.toSet()
         val purposeNames = Purpose.entries.map { it.name }.toSet()
-        val industryNames = Industry.entries.map { it.name }.toSet()
 
         // ---- Agents and intents ----
         if (catalog.agents.none { it.enabled }) error(null, "No enabled agents")
@@ -58,8 +61,6 @@ class AgentCatalogValidator(
             agent.vaultDomains.filterNot { it in domainNames }.forEach { error(a, "unknown vault domain $it") }
             if (agent.handlerKey != null && agent.handlerKey !in handlerKeys) error(a, "unknown handler_key ${agent.handlerKey}")
             if (agent.enabled && agent.intents.none { it.enabled }) warn(a, "has no enabled intents")
-            // A route still carries an Industry enum, so other agent codes can't be routed to yet.
-            if (a !in industryNames) warn(a, "can't be routed to yet: routes still use the Industry enum")
 
             for (intent in agent.intents) {
                 val i = intent.code
@@ -231,6 +232,19 @@ class AgentCatalogValidator(
                 PolicyScopeType.CATEGORY -> DataCategory.fromCode(v) != null
             }
             if (!known) error(null, "policy rule ${rule.code}: unknown ${rule.scopeType.name.lowercase()} $v")
+            when (rule.effect) {
+                PolicyEffect.WITHHOLD_CATEGORY -> {
+                    val category = (rule.params[PolicyRuleOverlay.CATEGORY] as? JsonPrimitive)?.contentOrNull
+                    if (category?.let(DataCategory::fromCode) == null) {
+                        error(null, "policy rule ${rule.code}: WITHHOLD_CATEGORY needs params.category, a known data category")
+                    }
+                }
+                PolicyEffect.LIMIT -> {
+                    val max = (rule.params[PolicyRuleOverlay.MAX_RECORDS] as? JsonPrimitive)?.intOrNull
+                    if (max == null || max < 1) error(null, "policy rule ${rule.code}: LIMIT needs params.max_records, a whole number of at least 1")
+                }
+                else -> Unit
+            }
         }
 
         return issues

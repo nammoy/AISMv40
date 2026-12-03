@@ -42,6 +42,7 @@ import kotlinx.coroutines.CancellationException
  *  - only tools granted to the agent for LOCAL_ANSWER, at most `max_calls_per_task` each per task;
  *  - only tools with no side effect (nothing is written or sent until approvals reach Tier 4);
  *  - each tool sees the policy decision narrowed to the categories it declares;
+ *  - a tool may return at most the decision's maxRecords records (a LIMIT policy rule);
  *  - at most [MAX_STEPS] steps per run, so a GOTO loop can't spin forever.
  */
 class WorkflowRunner(
@@ -257,6 +258,10 @@ class WorkflowRunner(
             scope.log.record(event(step, if (denied) StepStatus.DENIED else StepStatus.FAILED, millis = millis, errorCode = if (denied) E_NOT_PERMITTED else E_ERROR))
             throw e
         }
+        val limit = scope.consent?.maxRecords
+        if (limit != null && result.records > limit) {
+            return Outcome.Refused("The tool $code found more records than your policy allows ($limit).", E_LIMIT, denied = true)
+        }
         val key = step.outputKey
         return Outcome.Done(
             p.copy(
@@ -364,6 +369,7 @@ class WorkflowRunner(
         const val E_MODEL_UNAVAILABLE = "MODEL_UNAVAILABLE"
         const val E_MODEL_TIMEOUT = "MODEL_TIMEOUT"
         const val E_NOT_APPROVED = "NOT_APPROVED"
+        const val E_LIMIT = "LIMIT"
 
         /** The vault data [steps] read: their tools' domain and the union of their categories. */
         fun needsOf(catalog: AgentCatalog, steps: List<CatalogStep>): DataNeeds {
@@ -371,7 +377,7 @@ class WorkflowRunner(
             if (used.isEmpty()) return DataNeeds.NONE
             val domain = used.firstNotNullOfOrNull { tool -> VaultDomain.entries.firstOrNull { it.name == tool.vaultDomain } }
             val categories = used.flatMap { it.dataCategories }.mapNotNull(DataCategory::fromCode).toSet()
-            return DataNeeds(domain, categories)
+            return DataNeeds(domain, categories, used.map { it.code }.toSet())
         }
 
         fun provenance(records: Int, noun: String): String {

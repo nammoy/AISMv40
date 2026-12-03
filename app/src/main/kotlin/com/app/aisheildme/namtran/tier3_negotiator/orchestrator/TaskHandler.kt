@@ -37,7 +37,12 @@ sealed interface StepResult {
 }
 
 /** The vault data a step will read: one domain and the categories within it. */
-data class DataNeeds(val domain: VaultDomain?, val categories: Set<DataCategory>) {
+data class DataNeeds(
+    val domain: VaultDomain?,
+    val categories: Set<DataCategory>,
+    /** The tools that will read them (for policy rules scoped to a tool). */
+    val tools: Set<String> = emptySet(),
+) {
     val isEmpty: Boolean get() = domain == null && categories.isEmpty()
 
     companion object {

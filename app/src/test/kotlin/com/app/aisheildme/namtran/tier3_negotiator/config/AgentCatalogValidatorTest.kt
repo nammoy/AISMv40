@@ -124,11 +124,23 @@ class AgentCatalogValidatorTest {
         assertTrue(issues(base.copy(policyRules = listOf(ok))).isEmpty())
     }
 
-    @Test fun an_agent_code_outside_the_industry_enum_is_only_a_warning_until_2_0b() {
+    @Test fun policy_rule_params_are_checked() {
+        fun rule(effect: PolicyEffect, params: String) = PolicyRuleEntity("p-$effect", PolicyScopeType.AGENT, "HEALTHCARE", effect, params, reason = "test")
+        assertError(base.copy(policyRules = listOf(rule(PolicyEffect.WITHHOLD_CATEGORY, "{}"))), "WITHHOLD_CATEGORY needs params.category")
+        assertError(base.copy(policyRules = listOf(rule(PolicyEffect.WITHHOLD_CATEGORY, """{"category":"health.dna"}"""))), "WITHHOLD_CATEGORY needs params.category")
+        assertError(base.copy(policyRules = listOf(rule(PolicyEffect.LIMIT, """{"max_records":0}"""))), "LIMIT needs params.max_records")
+        assertError(base.copy(policyRules = listOf(rule(PolicyEffect.LIMIT, """{"max_records":"lots"}"""))), "LIMIT needs params.max_records")
+        val ok = listOf(
+            rule(PolicyEffect.WITHHOLD_CATEGORY, """{"category":"health.providers"}"""),
+            rule(PolicyEffect.LIMIT, """{"max_records":3}"""),
+        )
+        assertTrue(issues(base.copy(policyRules = ok)).isEmpty())
+    }
+
+    @Test fun any_agent_code_can_be_routed_to_since_2_0f() {
         val travel = AgentRegistryEntity("TRAVEL", "Travel", "Trips", """["RESERVATION"]""", sort_order = 9)
         val found = issues(base.copy(agents = base.agents + travel))
-        assertTrue(found.any { it.agentCode == "TRAVEL" && it.severity == CatalogIssue.Severity.WARNING && "Industry enum" in it.message })
-        assertFalse(found.any { it.agentCode == "TRAVEL" && it.severity == CatalogIssue.Severity.ERROR })
+        assertFalse(found.any { it.agentCode == "TRAVEL" && (it.severity == CatalogIssue.Severity.ERROR || "Industry" in it.message) })
     }
 
     @Test fun agents_with_errors_are_switched_off_and_the_others_stay_on() {

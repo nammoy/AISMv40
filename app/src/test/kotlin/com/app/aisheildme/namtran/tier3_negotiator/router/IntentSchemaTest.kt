@@ -93,10 +93,13 @@ class IntentSchemaTest {
     }
 
     @Test
-    fun `an agent that isn't an industry yet is left out`() {
+    fun `an agent added only in config can be routed to (2_0f)`() {
         val catalog = RealSeed.catalog
-        val travel = catalog.agents.first().let { it.copy(code = "TRAVEL", intents = it.intents.map { i -> i.copy(agentCode = "TRAVEL", code = "TRAVEL.${i.name}_TRIP") }) }
-        assertEquals(schema.all, IntentSchema(catalog.copy(agents = catalog.agents + travel)).all)
+        val travel = catalog.agents.first().let { it.copy(code = "TRAVEL", intents = it.intents.map { i -> i.copy(agentCode = "TRAVEL", code = "TRAVEL.${i.name}") }) }
+        val withTravel = IntentSchema(catalog.copy(agents = catalog.agents + travel))
+        assertEquals(schema.all.size + travel.intents.size, withTravel.all.size)
+        assertEquals(Industry("TRAVEL"), withTravel.find(Industry("TRAVEL"), "LIST_DOCTORS")?.industry)
+        assertEquals(schema.agents + Industry("TRAVEL"), withTravel.agents)
     }
 
     @Test

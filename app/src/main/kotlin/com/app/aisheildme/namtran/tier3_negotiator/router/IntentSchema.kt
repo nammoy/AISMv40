@@ -53,15 +53,14 @@ data class IntentSpec(
  * before that this was a hard-coded list). Both routers may only return an intent listed here, or
  * [Route.UNKNOWN]; the Nano router's JSON output is checked against it.
  *
- * Only enabled intents of enabled agents whose code is an [Industry] are listed, in seed order.
- * Intent names are unique across agents (the validator reports duplicates; the first one wins).
+ * Only enabled intents of enabled agents are listed, in seed order; since 2.0f that includes agents
+ * defined only in configuration. Intent names are unique across agents (the validator reports
+ * duplicates; the first one wins).
  */
 class IntentSchema(val catalog: AgentCatalog) {
 
     val all: List<IntentSpec> = run {
-        val industries = catalog.agents.filter { it.enabled }
-            .mapNotNull { agent -> Industry.entries.firstOrNull { it.name == agent.code }?.let { agent.code to it } }
-            .toMap()
+        val industries = catalog.agents.filter { it.enabled }.associate { it.code to Industry(it.code) }
         catalog.intents.filter { it.enabled }.mapNotNull { intent ->
             val industry = industries[intent.agentCode] ?: return@mapNotNull null
             IntentSpec(
@@ -77,6 +76,9 @@ class IntentSchema(val catalog: AgentCatalog) {
 
     private val byKey: Map<IntentKey, IntentSpec> = all.associateBy { it.key }
     private val byName: Map<String, IntentSpec> = all.reversed().associateBy { it.name }
+
+    /** The agents with at least one listed intent. */
+    val agents: Set<Industry> = all.map { it.industry }.toSet()
 
     /** The intent with this industry and name, or null if the schema has none. */
     fun find(industry: Industry?, name: String): IntentSpec? = industry?.let { byKey[IntentKey(it, name)] }

@@ -9,13 +9,14 @@ import javax.inject.Singleton
 
 /**
  * The only way Tier 3 gets a policy decision. It reads the consent in force, asks the
- * [PolicyEngine], and writes the decision to `ai_request_log` before returning it, so there is no
+ * [PolicyEngine], lets the catalog's policy rules make that stricter ([PolicyRuleOverlay]), and writes the decision to `ai_request_log` before returning it, so there is no
  * decision without an audit row.
  */
 @Singleton
 class PolicyGate @Inject constructor(
     private val vault: VaultGateway,
     private val engine: PolicyEngine,
+    private val overlay: PolicyRuleOverlay = PolicyRuleOverlay.NONE,
 ) {
 
     suspend fun check(request: PolicyRequest): PolicyDecision = checkAudited(request).decision
@@ -26,7 +27,7 @@ class PolicyGate @Inject constructor(
             ?.takeIf { request.purpose == Purpose.SHARE_WITH_VENDOR }
             ?.let { vault.activeConsent(request.userId, it, agentCode = request.agentCode) }
             .orEmpty()
-        val decision = engine.decide(request, consent)
+        val decision = overlay.apply(request, engine.decide(request, consent))
         val auditId = vault.recordDecision(auditEntry(request, decision))
         return AuditedDecision(decision, auditId)
     }

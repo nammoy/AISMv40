@@ -36,6 +36,10 @@ data class PolicyRequest(
     val taskId: String? = null,
     /** The agent asking; consent given to that agent only (consent_rule.agent_code) then applies. */
     val agentCode: String? = null,
+    /** `<agent>.<intent>`, for policy rules scoped to an intent. */
+    val intentCode: String? = null,
+    /** The tools that will read the data, for policy rules scoped to a tool. */
+    val toolCodes: Set<String> = emptySet(),
 ) {
     init {
         require(domain != null || categories.isEmpty()) { "A request without a domain cannot name data categories" }
@@ -49,12 +53,14 @@ data class PolicyRequest(
 /**
  * The engine's answer. [allowed] may be used (for [AiDecision.MINIMIZE], only the minimum needed);
  * [withheld] must not be used or sent. [reason] is plain language and goes into `ai_request_log`.
+ * [maxRecords], when set by a LIMIT policy rule, caps how many records one tool may return.
  */
 data class PolicyDecision(
     val decision: AiDecision,
     val reason: String,
     val allowed: Set<DataCategory>,
     val withheld: Set<DataCategory>,
+    val maxRecords: Int? = null,
 ) {
     val permitsUse: Boolean get() = decision != AiDecision.DENY
 }

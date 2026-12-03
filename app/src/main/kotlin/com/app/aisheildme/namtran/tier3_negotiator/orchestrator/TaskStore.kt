@@ -93,7 +93,7 @@ private fun NegotiatorTaskEntity.toRecord() = TaskRecord(
     userId = user_id,
     title = title,
     state = status.toState(),
-    industry = industry?.let { name -> Industry.entries.firstOrNull { it.name == name } },
+    industry = industry?.let(::Industry),
     intent = intent,
     context = TaskContext.fromJson(context_json),
     pendingPrompt = pending_prompt,

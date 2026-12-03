@@ -194,6 +194,8 @@ class Orchestrator @Inject constructor(
             purpose = Purpose.LOCAL_ANSWER,
             taskId = record.taskId,
             agentCode = route.industry?.name,
+            intentCode = route.industry?.let { "${it.name}.${route.intent}" },
+            toolCodes = needs.tools,
         )
         val audited = gate.checkAudited(request)
         val decision = audited.decision
@@ -282,6 +284,8 @@ class Orchestrator @Inject constructor(
                         categories = result.categories,
                         purpose = Purpose.LOCAL_ANSWER,
                         taskId = taskId,
+                        agentCode = record.industry?.name,
+                        intentCode = record.industry?.let { "${it.name}.${record.intent}" },
                     ),
                 )
                 if (!decision.permitsUse) {
