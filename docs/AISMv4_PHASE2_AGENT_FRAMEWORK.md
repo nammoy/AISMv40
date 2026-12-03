@@ -191,9 +191,9 @@ non-model replies HealthcareAgent builds now) also use `purpose = ANSWER` rows.
 | `step_type` | TEXT | `TOOL`, `LLM`, `ASK_USER`, `APPROVAL`, `ANSWER`, `BRANCH` |
 | `tool_code` | TEXT NULL | for `TOOL` |
 | `prompt_code` | TEXT NULL | for `LLM`, `ASK_USER`, `ANSWER` |
-| `input_map` | JSON | where arguments come from: `slot.time_range`, `step.2.items`, constants |
+| `input_map` | JSON | where arguments come from: `slot.time_range`, `out.<output_key>` (an earlier step's output), constants |
 | `output_key` | TEXT NULL | name the result is stored under in the task context |
-| `condition` | TEXT NULL | a small fixed grammar only (`empty(x)`, `count(x) > n`, `slot(x) present`); no scripting |
+| `condition` | TEXT NULL | a small fixed grammar only (`empty(x)`, `count(x) > n`, `slot(x) present|missing`, `yes(x)`); no scripting |
 | `on_fail` | TEXT | `FAIL`, `SKIP`, `GOTO:<n>` |
 | `next_step` | INTEGER NULL | null = next number |
 
@@ -376,6 +376,29 @@ unchanged, including the end-to-end one-audit-row test. 356 unit tests pass (19 
 | Validator | New errors: a workflow reading more than one vault domain; a `slot.x` input the intent doesn't declare. Tool rows are now checked against the compiled tools in the app |
 | Parser | Returns rows in the order `AgentConfigDao.loadAll` reads them, so a database round trip is exact whatever the file order |
 | Tests | `GenericAgentTest` (needs, slot args, narrowed consent, provenance, ANSWER step, every in-code rule, registry choices, new validator errors); `HealthcareAgentTest` on `TestAgents.healthcare(HealthTools.all(...))` plus a check that the seed files match the compiled tools with no issues; device tests use `CatalogHandlerRegistry` over the APK's assets (`DeviceSchema.catalog`) |
+
+### 2.0d status: done (2026-12-03)
+
+Workflows now run on a `WorkflowRunner` with all six step types, and a workflow waiting for the
+user survives the app being killed (this also delivers tracker 2.5 and 2.6). Exit test
+`HealthcareAgentTest.a_waiting_workflow_resumes_after_process_death`: a two-step workflow
+(ASK_USER "Which doctor?" → doctors tool with `doctor_name = out.doctor`) asks in orchestrator #1;
+orchestrator #2, sharing only the database, takes the reply "Okafor" and completes with Dr. Okafor's
+details. There are two audit rows, because consent is checked again before the resumed steps read
+the vault. 376 unit tests pass (20 new). On the Pixel `Phase1ExitDeviceTest` and `RouterDeviceAccuracyTest` pass.
+
+| Item | Where |
+|---|---|
+| Runner | `tier3_negotiator/workflow/WorkflowRunner.kt`: TOOL, LLM (Gemini Nano via `LlmRuntime`, 20 s timeout; its text is data for later steps, never an instruction), ASK_USER, APPROVAL (`StepResult.NeedApproval`: recipient / categories from `input_map`, purpose from the prompt, policy note from the consent), BRANCH, ANSWER. `on_fail` = `FAIL`, `SKIP` or `GOTO:<n>`; at most 50 steps per run, so a loop stops |
+| Inputs and prompts | Inputs are `slot.<key>`, `out.<key>` or literal text; prompts fill `{{key}}` from step outputs, then slots, and a missing value fails the step cleanly |
+| Conditions | `workflow/WorkflowCondition.kt`: `empty(x)`, `count(x) op n`, `slot(x) present|missing`, `yes(x)`, parsed with fixed patterns. On a BRANCH a true condition jumps to `next_step`; on other steps a false condition skips the step |
+| Saved progress | `memory/TaskContext.kt`: `TaskContext.workflow` = `WorkflowProgress` (workflow, next step, step waited on, outputs, record counts, tool call counts, last tool result), saved in `negotiator_task.context_json`. It is cleared when the workflow ends, so step outputs aren't kept with the finished task. `TaskEngine.recoverInterrupted` still fails only RUNNING tasks, so a waiting task stays resumable |
+| Replies | ASK_USER stores the reply under `output_key` (Approve → "yes", Reject → "no"); a blank reply asks again; Cancel cancels. APPROVAL continues on Approve or a yes-reply; otherwise `on_fail` (default: "You didn't approve this, so nothing was done."). A resume whose workflow or waiting step changed fails and asks the user to ask again |
+| Orchestrator | `respond` runs the same `needs` → `PolicyGate` check as `submit` before resuming (consent may change while a task waits); a denial fails the task without running any step |
+| Generic agent | `GenericAgent` hands start and resume to the runner. `CatalogHandlerRegistry` passes the `LlmRuntime` |
+| Rules kept in code | Unchanged from 2.0c, now enforced in the runner: granted for `LOCAL_ANSWER`, at most `max_calls_per_task` per task (counted across resumes), no side-effect tools, consent narrowed per tool |
+| Validator | New errors: `output_key` not lowercase; `out.x` that no step produces; a condition outside the grammar or reading an unknown output or undeclared slot; a BRANCH without `next_step`; a prompt placeholder that is neither an output nor a slot |
+| Tests | `WorkflowRunnerTest` (13: branch, skipped step, unreadable condition, loop guard, SKIP / GOTO, ask and resume with `out.x`, blank reply / cancel, changed workflow, approval approve / reject / GOTO, LLM step, model unavailable, missing template value), `WorkflowConditionTest` (5), validator test, `GenericAgentTest` ASK_USER resume, and the process-death exit test |
 ## 9. Risks
 
 | Risk | Mitigation |
