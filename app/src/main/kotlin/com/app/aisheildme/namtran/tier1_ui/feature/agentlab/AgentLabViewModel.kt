@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.app.aisheildme.namtran.tier2_vault.data.ai.OnDeviceAi
 import com.app.aisheildme.namtran.tier2_vault.data.ai.OnDeviceAiStatus
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.AiRequestLogEntity
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.ExecutionLogEntity
+import com.app.aisheildme.namtran.tier2_vault.gateway.ConversationVault
 import com.app.aisheildme.namtran.tier2_vault.dev.HealthSampleData
 import com.app.aisheildme.namtran.tier2_vault.gateway.VaultGateway
 import com.app.aisheildme.namtran.tier3_negotiator.NegotiatorFacade
@@ -46,6 +48,7 @@ class AgentLabViewModel @Inject constructor(
     private val sampleData: HealthSampleData,
     private val catalogs: AgentCatalogProvider,
     private val schemas: IntentSchemaSource,
+    private val conversations: ConversationVault,
 ) : ViewModel() {
 
     /** What the router returned for one sentence, plus what the schema says about it. */
@@ -76,6 +79,8 @@ class AgentLabViewModel @Inject constructor(
         val running: Boolean = false,
         val runs: List<Run> = emptyList(),
         val audit: List<AiRequestLogEntity> = emptyList(),
+        /** Newest workflow steps from the execution log (what ran, never data values). */
+        val steps: List<ExecutionLogEntity> = emptyList(),
         val signedIn: Boolean = true,
         val nanoStatus: OnDeviceAiStatus? = null,
         val nanoDetail: String = "Checking Gemini Nano…",
@@ -253,11 +258,12 @@ class AgentLabViewModel @Inject constructor(
     private suspend fun refreshAudit() {
         val userId = currentUser.userId()
         if (userId == null) {
-            _state.update { it.copy(signedIn = false, audit = emptyList()) }
+            _state.update { it.copy(signedIn = false, audit = emptyList(), steps = emptyList()) }
             return
         }
         val rows = vault.decisions(userId).take(AUDIT_ROWS)
-        _state.update { it.copy(signedIn = true, audit = rows) }
+        val steps = conversations.recentSteps(userId, STEP_ROWS)
+        _state.update { it.copy(signedIn = true, audit = rows, steps = steps) }
     }
 
     private fun Route.toView(millis: Long, rulesRoute: Route, schema: IntentSchema): RouteView {
@@ -287,6 +293,7 @@ class AgentLabViewModel @Inject constructor(
 
     companion object {
         const val AUDIT_ROWS = 10
+        const val STEP_ROWS = 20
 
         val SAMPLES = listOf(
             // Healthcare: answered from the vault by the Healthcare agent (week 4).

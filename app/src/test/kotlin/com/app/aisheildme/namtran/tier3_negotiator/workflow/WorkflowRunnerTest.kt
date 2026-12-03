@@ -82,8 +82,53 @@ class WorkflowRunnerTest {
     private val consent = PolicyDecision(AiDecision.APPROVE, "consent ok", RealSeed.catalog.tool(HealthTools.DOCTORS)!!.dataCategories
         .mapNotNull(com.app.aisheildme.namtran.tier2_vault.gateway.DataCategory::fromCode).toSet(), emptySet())
 
+    private val events = mutableListOf<StepEvent>()
+
     private fun scope(context: TaskContext = TaskContext(), slots: Map<String, String> = emptyMap()) =
-        TaskScope("t1", 7L, Route(Healthcare.LIST_DOCTORS.industry, Healthcare.LIST_DOCTORS.name, slots, confidence = 1f), context, consent)
+        TaskScope("t1", 7L, Route(Healthcare.LIST_DOCTORS.industry, Healthcare.LIST_DOCTORS.name, slots, confidence = 1f), context, consent, StepLog { events += it })
+
+    /** "<step> <type> <status> <records> <code>" per logged step. */
+    private fun logged() = events.map { e -> listOfNotNull("${e.stepNo}", e.type.name, e.status.name, e.records?.toString(), e.errorCode).joinToString(" ") }
+
+    // ---- Execution log (2.0e) ----
+
+    @Test fun every_step_is_logged_with_what_ran_and_never_the_data() = runTest {
+        val c = catalog(
+            step(1, StepType.TOOL, tool = HealthTools.DOCTORS, out = "found"),
+            step(2, StepType.BRANCH, condition = "empty(found)", next = 5),
+            step(3, StepType.TOOL, tool = HealthTools.DOCTORS, condition = "slot(doctor_name) present"),
+            step(4, StepType.ANSWER, prompt = "t.found"),
+            step(5, StepType.ANSWER, prompt = "t.none"),
+        )
+        runner(c).start(scope(), WF)
+        assertEquals(listOf("1 TOOL OK 2", "2 BRANCH OK", "3 TOOL SKIPPED", "4 ANSWER OK"), logged())
+        assertEquals(HealthTools.DOCTORS, events[0].toolCode)
+        assertEquals("t.found", events[3].promptCode)
+        assertTrue("No step event carries a data value", events.none { it.toString().contains("doctors for") })
+    }
+
+    @Test fun refusals_are_logged_as_denied_or_failed_with_a_fixed_code() = runTest {
+        val tooMany = catalog(
+            step(1, StepType.TOOL, tool = HealthTools.DOCTORS),
+            step(2, StepType.TOOL, tool = HealthTools.DOCTORS, onFail = "SKIP"),
+            step(3, StepType.LLM, prompt = "t.which", out = "x", onFail = "SKIP"),
+            step(4, StepType.ANSWER, prompt = "t.none"),
+        )
+        runner(tooMany).start(scope(), WF)
+        assertEquals(listOf("1 TOOL OK 2", "2 TOOL DENIED MAX_CALLS", "3 LLM FAILED MODEL_UNAVAILABLE", "4 ANSWER OK"), logged())
+
+        events.clear()
+        WorkflowRunner(tooMany, tooMany.agent("HEALTHCARE")!!, emptyMap()).start(scope(), WF)
+        assertEquals("1 TOOL FAILED NOT_INSTALLED", logged().first())
+    }
+
+    @Test fun waiting_steps_and_the_approval_outcome_are_logged() = runTest {
+        val r = runner(catalog(*askThenApprove))
+        val ask = r.start(scope(), WF) as StepResult.Ask
+        val approval = r.resume(scope(ask.context!!), UserAnswer.Text("Okafor"), WF) as StepResult.NeedApproval
+        r.resume(scope(approval.context!!), UserAnswer.Reject, WF)
+        assertEquals(listOf("1 ASK_USER ASKED", "2 APPROVAL AWAITING_APPROVAL", "2 APPROVAL DENIED NOT_APPROVED"), logged())
+    }
 
     // ---- Branches and conditions ----
 

@@ -42,6 +42,7 @@ class VaultGatewayTest {
         to: String? = null,
         allow: Boolean = true,
         domain: VaultDomain = VaultDomain.INSURANCE,
+        agent: String? = null,
     ) = db.coreDao().insertConsentRule(
         ConsentRuleEntity(
             user_id = userId,
@@ -50,6 +51,7 @@ class VaultGatewayTest {
             allow_share = allow,
             effective_from = from,
             effective_to = to,
+            agent_code = agent,
         ),
     )
 
@@ -84,6 +86,26 @@ class VaultGatewayTest {
         val earlier = gateway.activeConsent(userId, VaultDomain.INSURANCE, at = "2026-02-01 00:00:00")
         assertFalse(earlier.getValue(DataCategory.INSURANCE_MEMBER_ID).allowShare)
         assertTrue(DataCategory.INSURANCE_CLAIMS in earlier)
+    }
+
+    @Test fun a_rule_for_one_agent_wins_for_that_agent_only() = runTest {
+        rule("insurance.member_id", from = "2026-06-01 00:00:00", allow = true)
+        rule("insurance.member_id", from = "2026-01-01 00:00:00", allow = false, agent = "INSURANCE")
+        rule("insurance.claims", from = "2026-01-01 00:00:00", allow = true, agent = "BANKING")
+        val at = "2026-11-21 12:00:00"
+
+        // The agent's own rule wins even though the domain-wide one is newer.
+        val insurance = gateway.activeConsent(userId, VaultDomain.INSURANCE, at = at, agentCode = "INSURANCE")
+        assertFalse(insurance.getValue(DataCategory.INSURANCE_MEMBER_ID).allowShare)
+        assertFalse("Another agent's rule never applies", DataCategory.INSURANCE_CLAIMS in insurance)
+
+        val anyAgent = gateway.activeConsent(userId, VaultDomain.INSURANCE, at = at)
+        assertTrue(anyAgent.getValue(DataCategory.INSURANCE_MEMBER_ID).allowShare)
+        assertEquals(setOf(DataCategory.INSURANCE_MEMBER_ID), anyAgent.keys)
+
+        val banking = gateway.activeConsent(userId, VaultDomain.INSURANCE, at = at, agentCode = "BANKING")
+        assertTrue(banking.getValue(DataCategory.INSURANCE_MEMBER_ID).allowShare)
+        assertTrue(banking.getValue(DataCategory.INSURANCE_CLAIMS).allowShare)
     }
 
     @Test fun decisions_are_recorded_newest_first() = runTest {

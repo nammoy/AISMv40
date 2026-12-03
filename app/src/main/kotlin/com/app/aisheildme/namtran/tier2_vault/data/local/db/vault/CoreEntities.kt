@@ -124,6 +124,8 @@ data class ConsentRuleEntity(
     val rule_notes: String? = null,
     @ColumnInfo(defaultValue = "CURRENT_TIMESTAMP") val effective_from: String = VaultTime.now(),
     val effective_to: String? = null,
+    /** v8: null = the rule applies to every agent in the domain; set = consent for that agent only. */
+    val agent_code: String? = null,
 )
 
 /** DOMAIN LINK TABLE: registers which module records belong to the same individual. */

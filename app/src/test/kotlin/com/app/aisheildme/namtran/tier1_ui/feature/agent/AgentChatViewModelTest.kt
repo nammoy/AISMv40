@@ -1,6 +1,8 @@
 package com.app.aisheildme.namtran.tier1_ui.feature.agent
 
 import com.app.aisheildme.namtran.tier1_ui.feature.agent.AgentChatViewModel.Message
+import com.app.aisheildme.namtran.tier3_negotiator.ChatHistory
+import com.app.aisheildme.namtran.tier3_negotiator.HistoryTurn
 import com.app.aisheildme.namtran.tier3_negotiator.NegotiatorFacade
 import com.app.aisheildme.namtran.tier3_negotiator.TaskSummary
 import com.app.aisheildme.namtran.tier3_negotiator.TaskUpdate
@@ -103,6 +105,45 @@ class AgentChatViewModelTest {
         vm.ask("Dr. Patel")
         assertEquals(listOf("t9" to UserAnswer.Text("Dr. Patel")), answers)
         assertEquals("Your next visit with Dr. Patel is on Tuesday.", (vm.state.value.messages.last() as Message.FromAgent).text)
+        assertNull(vm.state.value.waitingTaskId)
+        assertNull(vm.state.value.working)
+    }
+
+    @Test fun the_chat_is_restored_and_a_waiting_task_can_be_answered_after_a_restart() = runTest {
+        // The app was closed while task t9 waited for "Which doctor?".
+        val followed = Channel<TaskUpdate>(Channel.UNLIMITED)
+        val answers = mutableListOf<Pair<String, UserAnswer>>()
+        val facade = object : NegotiatorFacade {
+            override fun submit(input: UserInput): Flow<TaskUpdate> = emptyFlow()
+            override suspend fun respond(taskId: String, answer: UserAnswer) {
+                answers += taskId to answer
+                followed.send(TaskUpdate.Progress(taskId, "Working on it…"))
+                followed.send(TaskUpdate.Completed(taskId, "Dr. Marcus Okafor, cardiology.", "Processed on-device · source: your vault (1 doctor record)"))
+            }
+            override fun tasks(): Flow<List<TaskSummary>> = emptyFlow()
+            override suspend fun history(limit: Int) = ChatHistory(
+                turns = listOf(
+                    HistoryTurn(fromUser = true, text = "Show me one of my doctors"),
+                    HistoryTurn(fromUser = false, text = "Which doctor?"),
+                ),
+                waitingTaskId = "t9",
+                waitingQuestion = "Which doctor?",
+            )
+            override fun follow(taskId: String): Flow<TaskUpdate> =
+                followed.consumeAsFlow().transformWhile { emit(it); it !is TaskUpdate.Completed }
+        }
+        val vm = AgentChatViewModel(facade)
+
+        assertEquals(listOf("Show me one of my doctors", "Which doctor?"), vm.state.value.messages.map {
+            when (it) { is Message.FromUser -> it.text; is Message.FromAgent -> it.text; is Message.Problem -> it.text }
+        })
+        assertEquals("t9", vm.state.value.waitingTaskId)
+
+        vm.ask("Okafor")
+        assertEquals(listOf("t9" to UserAnswer.Text("Okafor")), answers)
+        val answer = vm.state.value.messages.last() as Message.FromAgent
+        assertEquals("Dr. Marcus Okafor, cardiology.", answer.text)
+        assertEquals("Processed on-device · source: your vault (1 doctor record)", answer.provenance)
         assertNull(vm.state.value.waitingTaskId)
         assertNull(vm.state.value.working)
     }

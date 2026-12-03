@@ -8,6 +8,7 @@ import com.app.aisheildme.namtran.tier3_negotiator.UserAnswer
 import com.app.aisheildme.namtran.tier3_negotiator.UserInput
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,6 +20,9 @@ import javax.inject.Inject
  * The agent chat (Tier 1). Talks to Tier 3 only through [NegotiatorFacade]: each question starts a
  * task, and the task's updates become messages. If a task asks the user something, the next thing
  * the user types is sent to that task as the answer.
+ *
+ * On start the recent chat history is restored (vault v8). If a task was still waiting for a reply
+ * when the app closed, the next message answers it, and its updates are followed from then on.
  */
 @HiltViewModel
 class AgentChatViewModel @Inject constructor(
@@ -52,6 +56,36 @@ class AgentChatViewModel @Inject constructor(
 
     private var nextId = 0L
 
+    /** True when [UiState.waitingTaskId] came from the history, so no submit flow is relaying its updates. */
+    private var restoredWaiting = false
+
+    init {
+        viewModelScope.launch { restore() }
+    }
+
+    private suspend fun restore() {
+        val history = try {
+            negotiator.history()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return
+        }
+        if (history.turns.isEmpty() && history.waitingTaskId == null) return
+        val restored = history.turns.map {
+            if (it.fromUser) Message.FromUser(nextId++, it.text) else Message.FromAgent(nextId++, it.text, it.provenance)
+        }
+        _state.update { s ->
+            // Anything typed before the history arrived stays after it.
+            if (s.waitingTaskId != null || s.working != null) {
+                s.copy(messages = restored + s.messages)
+            } else {
+                restoredWaiting = history.waitingTaskId != null
+                s.copy(messages = restored + s.messages, waitingTaskId = history.waitingTaskId)
+            }
+        }
+    }
+
     fun onInputChange(text: String) = _state.update { it.copy(input = text) }
 
     fun ask(text: String) {
@@ -70,8 +104,13 @@ class AgentChatViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 if (waiting != null) {
-                    // The original task's flow is still being collected; its next updates arrive there.
                     _state.update { it.copy(waitingTaskId = null) }
+                    if (restoredWaiting) {
+                        // Restored from history: nothing relays this task's updates, so follow it first.
+                        restoredWaiting = false
+                        launch(start = CoroutineStart.UNDISPATCHED) { negotiator.follow(waiting).collect(::onUpdate) }
+                    }
+                    // Otherwise the original task's flow is still being collected; its next updates arrive there.
                     negotiator.respond(waiting, UserAnswer.Text(text))
                 } else {
                     negotiator.submit(UserInput(text)).collect(::onUpdate)

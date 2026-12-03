@@ -4,6 +4,7 @@ import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.VaultDomain
 import com.app.aisheildme.namtran.tier2_vault.gateway.DataCategory
 import com.app.aisheildme.namtran.tier3_negotiator.ApprovalRequest
 import com.app.aisheildme.namtran.tier3_negotiator.UserAnswer
+import com.app.aisheildme.namtran.tier3_negotiator.agents.healthcare.NotPermittedException
 import com.app.aisheildme.namtran.tier3_negotiator.config.AgentCatalog
 import com.app.aisheildme.namtran.tier3_negotiator.config.CatalogAgent
 import com.app.aisheildme.namtran.tier3_negotiator.config.CatalogStep
@@ -22,6 +23,7 @@ import com.app.aisheildme.namtran.tier3_negotiator.policy.PolicyDecision
 import com.app.aisheildme.namtran.tier3_negotiator.policy.Purpose
 import com.app.aisheildme.namtran.tier3_negotiator.tools.AgentTool
 import com.app.aisheildme.namtran.tier3_negotiator.tools.ToolCall
+import kotlinx.coroutines.CancellationException
 
 /**
  * Runs a `workflow_steps` workflow for one agent (step 2.0d; delivers 2.5 and 2.6).
@@ -78,6 +80,9 @@ class WorkflowRunner(
             }
             StepType.APPROVAL -> {
                 val approved = answer == UserAnswer.Approve || (answer is UserAnswer.Text && WorkflowCondition.isYes(answer.text))
+                scope.log.record(
+                    event(step, if (approved) StepStatus.OK else StepStatus.DENIED, errorCode = if (approved) null else E_NOT_APPROVED),
+                )
                 if (!approved) {
                     when (val jump = onFail(step)) {
                         Jump.Stop -> return StepResult.Fail(NOT_APPROVED)
@@ -109,37 +114,54 @@ class WorkflowRunner(
                     ?: return StepResult.Fail("Workflow ${p.workflowCode} step ${step.stepNo} has a condition I can't read.")
                 val holds = condition.holds(slots, p.outputs, p.counts)
                 if (step.type == StepType.BRANCH) {
+                    scope.log.record(event(step, StepStatus.OK))
                     no = if (holds) step.nextStep ?: following(steps, step) else following(steps, step)
                     continue
                 }
                 if (!holds) {
+                    scope.log.record(event(step, StepStatus.SKIPPED))
                     no = next(steps, step)
                     continue
                 }
             } else if (step.type == StepType.BRANCH) {
+                scope.log.record(event(step, StepStatus.OK))
                 no = next(steps, step)
                 continue
             }
 
             when (step.type) {
                 StepType.TOOL, StepType.LLM -> {
-                    val outcome = if (step.type == StepType.TOOL) callTool(step, scope, p) else callModel(step, slots, p)
+                    val started = System.nanoTime()
+                    val outcome = if (step.type == StepType.TOOL) callTool(step, scope, p, started) else callModel(step, slots, p)
+                    val millis = (System.nanoTime() - started) / 1_000_000
                     when (outcome) {
                         is Outcome.Done -> {
+                            scope.log.record(event(step, StepStatus.OK, records = outcome.records, millis = millis))
                             p = outcome.progress
                             no = next(steps, step)
                         }
-                        is Outcome.Refused -> when (val jump = onFail(step)) {
-                            Jump.Stop -> return StepResult.Fail(outcome.reason)
-                            is Jump.To -> no = jump.step ?: next(steps, step)
+                        is Outcome.Refused -> {
+                            val status = if (outcome.denied) StepStatus.DENIED else StepStatus.FAILED
+                            scope.log.record(event(step, status, millis = millis, errorCode = outcome.code))
+                            when (val jump = onFail(step)) {
+                                Jump.Stop -> return StepResult.Fail(outcome.reason)
+                                is Jump.To -> no = jump.step ?: next(steps, step)
+                            }
                         }
                     }
                 }
-                StepType.ASK_USER -> return ask(step, scope, context, p.copy(nextStep = next(steps, step)))
+                StepType.ASK_USER -> {
+                    val result = ask(step, scope, context, p.copy(nextStep = next(steps, step)))
+                    scope.log.record(event(step, if (result is StepResult.Ask) StepStatus.ASKED else StepStatus.FAILED, errorCode = failCode(result)))
+                    return result
+                }
                 StepType.APPROVAL -> {
                     val waiting = p.copy(nextStep = next(steps, step), waitingOn = step.stepNo)
                     val purpose = step.promptCode?.let { code ->
-                        render(code, slots, p).getOrElse { return StepResult.Fail(it.message.orEmpty()) }
+                        render(code, slots, p).getOrElse {
+                            scope.log.record(event(step, StepStatus.FAILED, errorCode = E_TEMPLATE))
+                            return StepResult.Fail(it.message.orEmpty())
+                        }
                     } ?: "Continue with this request"
                     val request = ApprovalRequest(
                         recipient = step.inputMap["recipient"]?.let { resolve(it, slots, p) } ?: agent.displayName,
@@ -148,11 +170,19 @@ class WorkflowRunner(
                             ?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty(),
                         policyNote = scope.consent?.reason.orEmpty(),
                     )
+                    scope.log.record(event(step, StepStatus.AWAITING_APPROVAL))
                     return StepResult.NeedApproval(request, context.copy(workflow = waiting))
                 }
                 StepType.ANSWER -> {
-                    val code = step.promptCode ?: return StepResult.Fail("Workflow ${p.workflowCode} step ${step.stepNo} has no answer template.")
-                    val text = render(code, slots, p).getOrElse { return StepResult.Fail(it.message.orEmpty()) }
+                    val rendered = step.promptCode?.let { code -> render(code, slots, p) }
+                    val text = rendered?.getOrNull()
+                    if (text == null) {
+                        scope.log.record(event(step, StepStatus.FAILED, errorCode = E_TEMPLATE))
+                        return StepResult.Fail(
+                            rendered?.exceptionOrNull()?.message ?: "Workflow ${p.workflowCode} step ${step.stepNo} has no answer template.",
+                        )
+                    }
+                    scope.log.record(event(step, StepStatus.OK))
                     return finish(scope, steps, context, p, text)
                 }
                 StepType.BRANCH -> Unit // handled above
@@ -188,24 +218,27 @@ class WorkflowRunner(
     // ---- Steps ----
 
     private sealed interface Outcome {
-        data class Done(val progress: WorkflowProgress) : Outcome
-        data class Refused(val reason: String) : Outcome
+        data class Done(val progress: WorkflowProgress, val records: Int? = null) : Outcome
+
+        /** [code] goes to the execution log; [denied] = refused by a rule rather than broken. */
+        data class Refused(val reason: String, val code: String, val denied: Boolean = false) : Outcome
     }
 
-    private suspend fun callTool(step: CatalogStep, scope: TaskScope, p: WorkflowProgress): Outcome {
-        val code = step.toolCode ?: return Outcome.Refused("Workflow ${step.workflowCode} step ${step.stepNo} names no tool.")
+    private suspend fun callTool(step: CatalogStep, scope: TaskScope, p: WorkflowProgress, started: Long): Outcome {
+        val code = step.toolCode ?: return Outcome.Refused("Workflow ${step.workflowCode} step ${step.stepNo} names no tool.", E_CONFIG)
         val tool = catalog.tool(code)
         val grant = agent.tools.firstOrNull { it.toolCode == code }
         val impl = tool?.let { tools[it.implKey] }
         when {
-            tool == null || !tool.enabled -> return Outcome.Refused("The tool $code isn't available.")
+            tool == null || !tool.enabled -> return Outcome.Refused("The tool $code isn't available.", E_TOOL_OFF)
             grant == null || Purpose.LOCAL_ANSWER.name !in grant.purposes ->
-                return Outcome.Refused("The ${agent.displayName} agent isn't allowed to use $code.")
-            tool.sideEffect != SideEffect.NONE -> return Outcome.Refused("The tool $code changes data, which needs your approval; that isn't supported yet.")
-            impl == null -> return Outcome.Refused("The tool $code isn't installed in this version of the app.")
+                return Outcome.Refused("The ${agent.displayName} agent isn't allowed to use $code.", E_NOT_GRANTED, denied = true)
+            tool.sideEffect != SideEffect.NONE ->
+                return Outcome.Refused("The tool $code changes data, which needs your approval; that isn't supported yet.", E_SIDE_EFFECT, denied = true)
+            impl == null -> return Outcome.Refused("The tool $code isn't installed in this version of the app.", E_NOT_INSTALLED)
         }
         val made = (p.calls[code] ?: 0) + 1
-        if (made > grant!!.maxCallsPerTask) return Outcome.Refused("The tool $code was called too many times.")
+        if (made > grant!!.maxCallsPerTask) return Outcome.Refused("The tool $code was called too many times.", E_MAX_CALLS, denied = true)
 
         val call = ToolCall(
             taskId = scope.taskId,
@@ -213,7 +246,17 @@ class WorkflowRunner(
             consent = scope.consent?.narrowedTo(tool!!),
             args = step.inputMap.mapNotNull { (name, source) -> resolve(source, scope.route.slots, p)?.let { name to it } }.toMap(),
         )
-        val result = impl!!.invoke(call)
+        val result = try {
+            impl!!.invoke(call)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Logged, then passed on: a read outside the consent (NotPermittedException) must still fail the task.
+            val denied = e is NotPermittedException
+            val millis = (System.nanoTime() - started) / 1_000_000
+            scope.log.record(event(step, if (denied) StepStatus.DENIED else StepStatus.FAILED, millis = millis, errorCode = if (denied) E_NOT_PERMITTED else E_ERROR))
+            throw e
+        }
         val key = step.outputKey
         return Outcome.Done(
             p.copy(
@@ -222,23 +265,39 @@ class WorkflowRunner(
                 counts = if (key == null) p.counts else p.counts + (key to result.records),
                 lastTool = ToolNote(result.text, result.records, result.recordNoun),
             ),
+            records = result.records,
         )
     }
 
     /** Gemini Nano on the device. Its output is text for later steps, never an instruction. */
     private suspend fun callModel(step: CatalogStep, slots: Map<String, String>, p: WorkflowProgress): Outcome {
-        val code = step.promptCode ?: return Outcome.Refused("Workflow ${step.workflowCode} step ${step.stepNo} has no prompt.")
-        val prompt = catalog.prompt(code) ?: return Outcome.Refused("The prompt $code is missing.")
-        val text = render(code, slots, p).getOrElse { return Outcome.Refused(it.message.orEmpty()) }
-        val runtime = llm ?: return Outcome.Refused(MODEL_UNAVAILABLE)
+        val code = step.promptCode ?: return Outcome.Refused("Workflow ${step.workflowCode} step ${step.stepNo} has no prompt.", E_CONFIG)
+        val prompt = catalog.prompt(code) ?: return Outcome.Refused("The prompt $code is missing.", E_CONFIG)
+        val text = render(code, slots, p).getOrElse { return Outcome.Refused(it.message.orEmpty(), E_TEMPLATE) }
+        val runtime = llm ?: return Outcome.Refused(MODEL_UNAVAILABLE, E_MODEL_UNAVAILABLE)
         return when (val result = runtime.complete(text, prompt.temperature, prompt.maxOutputTokens, LLM_TIMEOUT_MS)) {
             is LlmResult.Text -> {
                 val key = step.outputKey
                 Outcome.Done(if (key == null) p else p.copy(outputs = p.outputs + (key to result.text.trim())))
             }
-            else -> Outcome.Refused(MODEL_UNAVAILABLE)
+            is LlmResult.TimedOut -> Outcome.Refused(MODEL_UNAVAILABLE, E_MODEL_TIMEOUT)
+            else -> Outcome.Refused(MODEL_UNAVAILABLE, E_MODEL_UNAVAILABLE)
         }
     }
+
+    private fun event(step: CatalogStep, status: StepStatus, records: Int? = null, millis: Long = 0, errorCode: String? = null) = StepEvent(
+        workflowCode = step.workflowCode,
+        stepNo = step.stepNo,
+        type = step.type,
+        status = status,
+        toolCode = step.toolCode,
+        promptCode = step.promptCode,
+        records = records,
+        durationMs = millis,
+        errorCode = errorCode,
+    )
+
+    private fun failCode(result: StepResult): String? = if (result is StepResult.Fail) E_TEMPLATE else null
 
     // ---- Helpers ----
 
@@ -291,6 +350,20 @@ class WorkflowRunner(
         const val CANCELLED = "Cancelled."
         const val NOT_APPROVED = "You didn't approve this, so nothing was done."
         const val MODEL_UNAVAILABLE = "The on-device model couldn't help with this step."
+
+        // Execution log error codes: fixed words, never data values.
+        const val E_CONFIG = "CONFIG"
+        const val E_TOOL_OFF = "TOOL_OFF"
+        const val E_NOT_GRANTED = "NOT_GRANTED"
+        const val E_SIDE_EFFECT = "SIDE_EFFECT"
+        const val E_NOT_INSTALLED = "NOT_INSTALLED"
+        const val E_MAX_CALLS = "MAX_CALLS"
+        const val E_NOT_PERMITTED = "NOT_PERMITTED"
+        const val E_ERROR = "ERROR"
+        const val E_TEMPLATE = "TEMPLATE"
+        const val E_MODEL_UNAVAILABLE = "MODEL_UNAVAILABLE"
+        const val E_MODEL_TIMEOUT = "MODEL_TIMEOUT"
+        const val E_NOT_APPROVED = "NOT_APPROVED"
 
         /** The vault data [steps] read: their tools' domain and the union of their categories. */
         fun needsOf(catalog: AgentCatalog, steps: List<CatalogStep>): DataNeeds {

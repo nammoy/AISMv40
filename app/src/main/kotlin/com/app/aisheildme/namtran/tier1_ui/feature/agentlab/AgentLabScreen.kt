@@ -45,6 +45,8 @@ import com.app.aisheildme.namtran.tier1_ui.designsystem.component.SimpleAppBar
 import com.app.aisheildme.namtran.tier2_vault.data.ai.OnDeviceAiStatus
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.AiDecision
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.AiRequestLogEntity
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.ExecutionLogEntity
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.ExecutionStatus
 import com.app.aisheildme.namtran.tier3_negotiator.router.RouteSource
 import java.util.Locale
 
@@ -149,6 +151,15 @@ fun AgentLabScreen(
                 item { Text("No decisions logged yet.", style = MaterialTheme.typography.bodySmall, color = Color.Gray) }
             }
             items(state.audit, key = { it.ai_request_id }) { row -> AuditRow(row) }
+
+            item {
+                Spacer(Modifier.height(8.dp))
+                Text("Execution log (newest ${AgentLabViewModel.STEP_ROWS} steps)", style = MaterialTheme.typography.titleSmall, color = AppColors.BrandText)
+            }
+            if (state.steps.isEmpty()) {
+                item { Text("No workflow steps logged yet.", style = MaterialTheme.typography.bodySmall, color = Color.Gray) }
+            }
+            items(state.steps, key = { "step-${it.execution_id}" }) { row -> StepRow(row) }
         }
     }
 }
@@ -318,6 +329,32 @@ private fun AuditRow(row: AiRequestLogEntity) {
         }
         Text(row.decision_reason.orEmpty(), style = MaterialTheme.typography.bodySmall, color = Color.Gray)
         Text(row.created_at, style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+    }
+}
+
+/** One workflow step: what ran and how it ended (never the data it read). */
+@Composable
+private fun StepRow(row: ExecutionLogEntity) {
+    val color = when (row.status) {
+        ExecutionStatus.OK -> AppColors.Success
+        ExecutionStatus.DENIED, ExecutionStatus.FAILED -> AppColors.Error
+        else -> AppColors.Warning
+    }
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Tag(row.status.name, color)
+            Text("${row.workflow_code} #${row.step_no} ${row.step_type}", style = MaterialTheme.typography.bodySmall)
+        }
+        val detail = listOfNotNull(
+            row.tool_code ?: row.prompt_code,
+            row.record_count?.let { "$it records" },
+            "${row.duration_ms} ms",
+            row.error_code,
+            row.router_source?.let { "router $it" },
+            row.ai_request_id?.let { "audit #$it" },
+        ).joinToString(" · ")
+        Text(detail, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+        Text("task ${row.task_id.take(8)} · ${row.created_at}", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
     }
 }
 

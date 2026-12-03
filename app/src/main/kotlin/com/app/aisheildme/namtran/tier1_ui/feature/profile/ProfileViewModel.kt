@@ -7,7 +7,9 @@ import com.app.aisheildme.namtran.core.common.UiMessage
 import com.app.aisheildme.namtran.core.util.BiometricAvailability
 import com.app.aisheildme.namtran.tier2_vault.data.repository.AuthRepository
 import com.app.aisheildme.namtran.tier2_vault.domain.model.User
+import com.app.aisheildme.namtran.tier3_negotiator.NegotiatorFacade
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -25,6 +27,7 @@ data class ProfileUiState(
     val fingerprint: Boolean = false,
     val faceId: Boolean = false,
     val showLogoutConfirm: Boolean = false,
+    val showClearHistoryConfirm: Boolean = false,
     val message: UiMessage? = null,
 ) {
     val autoLockLabel: String get() = "$autoLockMinutes min"
@@ -35,6 +38,7 @@ data class ProfileUiState(
 class ProfileViewModel @Inject constructor(
     private val authRepository: AuthRepository,
     private val biometricAvailability: BiometricAvailability,
+    private val negotiator: NegotiatorFacade,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ProfileUiState())
@@ -136,6 +140,26 @@ class ProfileViewModel @Inject constructor(
                 revert()
                 _uiState.update { it.copy(message = UiMessage.error(e.message)) }
             }
+        }
+    }
+
+    fun askClearHistory() = _uiState.update { it.copy(showClearHistoryConfirm = true) }
+
+    fun dismissClearHistory() = _uiState.update { it.copy(showClearHistoryConfirm = false) }
+
+    /** Deletes the chat history with the assistant (vault v8 conversation_history). */
+    fun clearHistory() {
+        _uiState.update { it.copy(showClearHistoryConfirm = false) }
+        viewModelScope.launch {
+            val message = try {
+                val n = negotiator.clearHistory()
+                UiMessage.success(if (n == 0) "There was no conversation history to clear." else "Conversation history cleared.")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                UiMessage.error("Couldn't clear the conversation history.")
+            }
+            _uiState.update { it.copy(message = message) }
         }
     }
 

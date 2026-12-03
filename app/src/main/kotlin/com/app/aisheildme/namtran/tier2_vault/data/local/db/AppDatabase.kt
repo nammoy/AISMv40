@@ -14,6 +14,9 @@ import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankingTransac
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.ClinicalDao
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.CommerceDao
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.ConsentRuleEntity
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.ConversationDao
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.ConversationTurnEntity
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.ExecutionLogEntity
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.CoreDao
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.CreditAccountTypeEntity
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.CreditBureauEntity
@@ -85,11 +88,12 @@ import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.VendorConnecti
  *  5  insurance (+ policy type / coverage category seeds)  -> all 57 tables of the 3NF schema
  *  6  local_account: on-device sign-in (password / PIN hashes), replacing the server login
  *  7  negotiator_task: Tier 3 (AI Negotiator) task state, so a task survives process death
+ *  8  conversation_history, execution_log; consent_rule.agent_code (agent framework step 2.0e)
  *
  * File name is kept as "checkin_history.db" so existing installs upgrade in place.
  */
 @Database(
-    version = 7,
+    version = 8,
     exportSchema = true,
     entities = [
         CheckInSummaryEntity::class,
@@ -158,6 +162,9 @@ import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.VendorConnecti
         LocalAccountEntity::class,
         // v7 AI Negotiator task state
         NegotiatorTaskEntity::class,
+        // v8 conversation history and execution log
+        ConversationTurnEntity::class,
+        ExecutionLogEntity::class,
     ],
     autoMigrations = [
         AutoMigration(from = 1, to = 2, spec = AppDatabase.VaultExtrasSpec::class),
@@ -166,6 +173,7 @@ import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.VendorConnecti
         AutoMigration(from = 4, to = 5, spec = AppDatabase.VaultExtrasSpec::class),
         AutoMigration(from = 5, to = 6, spec = AppDatabase.VaultExtrasSpec::class),
         AutoMigration(from = 6, to = 7, spec = AppDatabase.VaultExtrasSpec::class),
+        AutoMigration(from = 7, to = 8, spec = AppDatabase.VaultExtrasSpec::class),
     ],
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -177,6 +185,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun financeDao(): FinanceDao
     abstract fun insuranceDao(): InsuranceDao
     abstract fun negotiatorTaskDao(): NegotiatorTaskDao
+    abstract fun conversationDao(): ConversationDao
 
     /** After each auto-migration: add CHECK triggers + seed rows for the tables now present. */
     class VaultExtrasSpec : AutoMigrationSpec {

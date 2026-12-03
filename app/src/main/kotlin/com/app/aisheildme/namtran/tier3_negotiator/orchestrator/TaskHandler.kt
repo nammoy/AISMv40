@@ -7,6 +7,7 @@ import com.app.aisheildme.namtran.tier3_negotiator.UserAnswer
 import com.app.aisheildme.namtran.tier3_negotiator.memory.TaskContext
 import com.app.aisheildme.namtran.tier3_negotiator.policy.PolicyDecision
 import com.app.aisheildme.namtran.tier3_negotiator.router.Route
+import com.app.aisheildme.namtran.tier3_negotiator.workflow.StepLog
 import javax.inject.Inject
 
 /** What one step of a task produced. The orchestrator turns it into a state change and a [TaskUpdate]. */
@@ -47,7 +48,8 @@ data class DataNeeds(val domain: VaultDomain?, val categories: Set<DataCategory>
 /**
  * Everything a handler may look at for one step. [consent] is the policy decision the orchestrator
  * made for [TaskHandler.needs] before the step started: a handler reads only the categories in
- * `consent.allowed`. It is null when the handler declared no needs.
+ * `consent.allowed`. It is null when the handler declared no needs. Workflow steps are reported to
+ * [log] (the execution log).
  */
 data class TaskScope(
     val taskId: String,
@@ -55,6 +57,7 @@ data class TaskScope(
     val route: Route,
     val context: TaskContext,
     val consent: PolicyDecision? = null,
+    val log: StepLog = StepLog.NONE,
 )
 
 /** Runs the steps for one kind of request. */

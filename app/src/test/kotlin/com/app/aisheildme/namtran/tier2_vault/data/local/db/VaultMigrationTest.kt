@@ -81,6 +81,59 @@ class VaultMigrationTest {
         assertTrue("expected CHECK triggers", migrated.objects.any { it.startsWith("trigger:chk_") })
     }
 
+    @Test
+    fun migrate7To8_keepsTasksAndConsentAndAddsHistoryTables() {
+        helper.createDatabase(dbName, 7).use { db ->
+            db.execSQL("INSERT INTO individual_user (user_id, first_name, last_name) VALUES (1, 'Ada', 'Lovelace')")
+            db.execSQL(
+                """INSERT INTO consent_rule (user_id, domain_name, data_category, allow_share, minimum_required_only, effective_from)
+                   VALUES (1, 'INSURANCE', 'insurance.member_id', 1, 1, '2026-01-01 00:00:00')""",
+            )
+            db.execSQL(
+                """INSERT INTO negotiator_task (task_id, user_id, title, status, context_json, created_at, updated_at)
+                   VALUES ('t1', 1, 'Which doctor?', 'WAITING_FOR_USER', '{}', '2026-12-01 00:00:00', '2026-12-01 00:00:00')""",
+            )
+        }
+
+        helper.runMigrationsAndValidate(dbName, 8, true).use { db ->
+            db.query("SELECT allow_share, agent_code FROM consent_rule").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals(1, c.getInt(0))
+                assertTrue("Existing rules apply to every agent", c.isNull(1))
+            }
+            assertEquals(1, count(db, "SELECT COUNT(*) FROM negotiator_task WHERE status = 'WAITING_FOR_USER'"))
+            assertEquals(0, count(db, "SELECT COUNT(*) FROM conversation_history"))
+            assertEquals(0, count(db, "SELECT COUNT(*) FROM execution_log"))
+
+            db.execSQL("INSERT INTO conversation_history (conversation_id, user_id, task_id, role, text) VALUES ('c1', 1, 't1', 'USER', 'hi')")
+            db.execSQL(
+                """INSERT INTO execution_log (task_id, agent_code, intent_code, workflow_code, step_no, step_type, status, duration_ms)
+                   VALUES ('t1', 'HEALTHCARE', 'HEALTHCARE.LIST_DOCTORS', 'w', 1, 'TOOL', 'OK', 3)""",
+            )
+            assertRejected(db, "INSERT INTO conversation_history (conversation_id, user_id, role, text) VALUES ('c1', 1, 'SYSTEM', 'x')")
+            assertRejected(
+                db,
+                """INSERT INTO execution_log (task_id, agent_code, intent_code, workflow_code, step_no, step_type, status, duration_ms)
+                   VALUES ('t1', 'A', 'A.B', 'w', 1, 'TOOL', 'MAYBE', 0)""",
+            )
+
+            // Deleting the task removes its step rows and unlinks its chat turns.
+            db.execSQL("PRAGMA foreign_keys = ON")
+            db.execSQL("DELETE FROM negotiator_task WHERE task_id = 't1'")
+            assertEquals(0, count(db, "SELECT COUNT(*) FROM execution_log"))
+            assertEquals(1, count(db, "SELECT COUNT(*) FROM conversation_history WHERE task_id IS NULL"))
+        }
+    }
+
+    private fun assertRejected(db: SupportSQLiteDatabase, sql: String) {
+        try {
+            db.execSQL(sql)
+            org.junit.Assert.fail("Expected a CHECK failure for: $sql")
+        } catch (e: android.database.SQLException) {
+            assertTrue(e.message, e.message!!.contains("CHECK constraint failed"))
+        }
+    }
+
     // ------------------------------------------------------------------ helpers
 
     private data class Snapshot(val objects: Set<String>, val seedCounts: Map<String, Int>)
@@ -108,7 +161,7 @@ class VaultMigrationTest {
     }
 
     companion object {
-        const val LATEST = 7
+        const val LATEST = 8
 
         val SEED_TABLES = listOf(
             "fhir_resource_type", "credit_bureau", "credit_score_model", "credit_account_type",

@@ -1,5 +1,12 @@
 package com.app.aisheildme.namtran.tier3_negotiator.orchestrator
 
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.ConversationRole
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.ConversationTurnEntity
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.ExecutionLogEntity
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.ExecutionStatus
+import com.app.aisheildme.namtran.tier2_vault.gateway.ConversationVault
+import com.app.aisheildme.namtran.tier3_negotiator.ChatHistory
+import com.app.aisheildme.namtran.tier3_negotiator.HistoryTurn
 import com.app.aisheildme.namtran.tier3_negotiator.NegotiatorFacade
 import com.app.aisheildme.namtran.tier3_negotiator.TaskState
 import com.app.aisheildme.namtran.tier3_negotiator.TaskSummary
@@ -13,6 +20,7 @@ import com.app.aisheildme.namtran.tier3_negotiator.policy.PolicyRequest
 import com.app.aisheildme.namtran.tier3_negotiator.policy.Purpose
 import com.app.aisheildme.namtran.tier3_negotiator.router.IntentRouter
 import com.app.aisheildme.namtran.tier3_negotiator.router.Route
+import com.app.aisheildme.namtran.tier3_negotiator.workflow.StepLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.Flow
@@ -50,9 +58,14 @@ class Orchestrator @Inject constructor(
     private val handlers: HandlerRegistry,
     private val gate: PolicyGate,
     private val currentUser: CurrentUser,
+    /** Chat history and the execution log (vault v8). */
+    private val conversations: ConversationVault = ConversationVault.NONE,
 ) : NegotiatorFacade {
 
     private val updates = MutableSharedFlow<TaskUpdate>(extraBufferCapacity = 64)
+
+    /** One chat session = this process's lifetime. */
+    private val conversationId = UUID.randomUUID().toString()
 
     private val recoveryLock = Mutex()
     @Volatile private var recovered = false
@@ -73,6 +86,7 @@ class Orchestrator @Inject constructor(
         }
 
         val task = engine.create(userId!!, titleFor(text))
+        remember(task.userId, task.taskId, ConversationRole.USER, text)
         // Subscribe before the first step runs so no update is missed.
         val relay = launch(start = CoroutineStart.UNDISPATCHED) {
             updates.filter { it.taskId == task.taskId }
@@ -93,7 +107,7 @@ class Orchestrator @Inject constructor(
                     )
                 }
                 val handler = handlers.handlerFor(route)
-                val (result, check) = withConsent(routed, route, handler) { scope -> handler.start(scope) }
+                val (result, check) = withConsent(routed, route, handler, route.source.name) { scope -> handler.start(scope) }
                 preCheck = check
                 result
             }
@@ -114,6 +128,7 @@ class Orchestrator @Inject constructor(
                 return@withTask
             }
 
+            if (answer is UserAnswer.Text) remember(record.userId, taskId, ConversationRole.USER, answer.text, record)
             val running = engine.transition(record, TaskState.RUNNING) {
                 copy(
                     pendingPrompt = null,
@@ -127,7 +142,7 @@ class Orchestrator @Inject constructor(
                 val handler = handlers.handlerFor(route)
                 // Consent may have changed while the task waited, so the policy is checked again
                 // before the next steps read any vault data.
-                val (result, check) = withConsent(running, route, handler) { scope -> handler.resume(scope, answer) }
+                val (result, check) = withConsent(running, route, handler, routerSource = null) { scope -> handler.resume(scope, answer) }
                 preCheck = check
                 result
             }
@@ -141,6 +156,24 @@ class Orchestrator @Inject constructor(
         if (userId == null) emit(emptyList()) else emitAll(store.observe(userId))
     }
 
+    override suspend fun history(limit: Int): ChatHistory {
+        ensureRecovered()
+        val userId = currentUser.userId() ?: return ChatHistory.EMPTY
+        val turns = conversations.recentTurns(userId, limit).map {
+            HistoryTurn(fromUser = it.role == ConversationRole.USER, text = it.text, provenance = it.provenance, taskId = it.task_id)
+        }
+        val waiting = store.inState(TaskState.WAITING_FOR_USER).filter { it.userId == userId }.maxByOrNull { it.updatedAt }
+        return ChatHistory(turns, waiting?.taskId, waiting?.pendingPrompt)
+    }
+
+    override suspend fun clearHistory(): Int {
+        val userId = currentUser.userId() ?: return 0
+        return conversations.clearTurns(userId)
+    }
+
+    override fun follow(taskId: String): Flow<TaskUpdate> =
+        updates.filter { it.taskId == taskId }.transformWhile { emit(it); !it.isFinal }
+
     /**
      * Runs [step] with the policy decision for the data [handler] declares for [route]. The decision is
      * made (and logged) before the step reads anything; a denial fails the step without running it.
@@ -149,21 +182,81 @@ class Orchestrator @Inject constructor(
         record: TaskRecord,
         route: Route,
         handler: TaskHandler,
+        routerSource: String?,
         step: suspend (TaskScope) -> StepResult,
     ): Pair<StepResult, PreCheck?> {
         val needs = handler.needs(route)
-        if (needs.isEmpty) return step(scopeOf(record, route)) to null
+        if (needs.isEmpty) return step(scopeOf(record, route).copy(log = stepLog(record, route, routerSource, null))) to null
         val request = PolicyRequest(
             userId = record.userId,
             domain = needs.domain,
             categories = needs.categories,
             purpose = Purpose.LOCAL_ANSWER,
             taskId = record.taskId,
+            agentCode = route.industry?.name,
         )
-        val decision = gate.check(request)
+        val audited = gate.checkAudited(request)
+        val decision = audited.decision
         val check = PreCheck(request, decision)
         if (!decision.permitsUse) return StepResult.Fail("$NOT_ALLOWED ${decision.reason}") to check
-        return step(scopeOf(record, route).copy(consent = decision)) to check
+        return step(scopeOf(record, route).copy(consent = decision, log = stepLog(record, route, routerSource, audited.auditId))) to check
+    }
+
+    /** Writes each workflow step of [record] to the execution log. Logging never fails the task. */
+    private fun stepLog(record: TaskRecord, route: Route, routerSource: String?, auditId: Long?) = StepLog { e ->
+        quietly {
+            conversations.logStep(
+                ExecutionLogEntity(
+                    task_id = record.taskId,
+                    ai_request_id = auditId,
+                    agent_code = route.industry?.name ?: "-",
+                    intent_code = "${route.industry?.name ?: "-"}.${route.intent}",
+                    workflow_code = e.workflowCode,
+                    step_no = e.stepNo,
+                    step_type = e.type.name,
+                    tool_code = e.toolCode,
+                    prompt_code = e.promptCode,
+                    router_source = routerSource,
+                    status = ExecutionStatus.valueOf(e.status.name),
+                    record_count = e.records,
+                    duration_ms = e.durationMs,
+                    error_code = e.errorCode,
+                ),
+            )
+        }
+    }
+
+    /** Adds a chat turn to the history. A history failure never fails the task. */
+    private suspend fun remember(
+        userId: Long,
+        taskId: String,
+        role: ConversationRole,
+        text: String,
+        record: TaskRecord? = null,
+        provenance: String? = null,
+    ) = quietly {
+        conversations.addTurn(
+            ConversationTurnEntity(
+                conversation_id = conversationId,
+                user_id = userId,
+                task_id = taskId,
+                role = role,
+                text = text,
+                agent_code = record?.industry?.name,
+                intent_code = record?.intent?.let { "${record.industry?.name ?: "-"}.$it" },
+                provenance = provenance,
+            ),
+        )
+    }
+
+    private suspend fun quietly(block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // History and the step log are a record of what happened, not part of the answer.
+        }
     }
 
     /** A policy decision made before a step ran, for the data the step declared. */
@@ -199,6 +292,7 @@ class Orchestrator @Inject constructor(
                 engine.transition(record, TaskState.COMPLETED) {
                     copy(resultText = result.text, context = context, pendingPrompt = null)
                 }
+                remember(record.userId, taskId, ConversationRole.ASSISTANT, result.text, record, result.provenance)
                 publish(TaskUpdate.Completed(taskId, result.text, result.provenance))
             }
             is StepResult.Ask -> {
@@ -206,6 +300,7 @@ class Orchestrator @Inject constructor(
                 engine.transition(record, TaskState.WAITING_FOR_USER) {
                     copy(pendingPrompt = result.question, context = context)
                 }
+                remember(record.userId, taskId, ConversationRole.ASSISTANT, result.question, record)
                 publish(TaskUpdate.NeedsAnswer(taskId, result.question))
             }
             is StepResult.NeedApproval -> {
@@ -215,6 +310,7 @@ class Orchestrator @Inject constructor(
                         context = result.context ?: context,
                     )
                 }
+                remember(record.userId, taskId, ConversationRole.ASSISTANT, "Approve sharing with ${result.request.recipient}: ${result.request.purpose}", record)
                 publish(TaskUpdate.NeedsApproval(taskId, result.request))
             }
             is StepResult.Fail -> fail(record, result.reason)
@@ -223,6 +319,7 @@ class Orchestrator @Inject constructor(
 
     private suspend fun fail(record: TaskRecord, reason: String) {
         engine.transition(record, TaskState.FAILED) { copy(failureReason = reason, pendingPrompt = null) }
+        remember(record.userId, record.taskId, ConversationRole.ASSISTANT, reason, record)
         publish(TaskUpdate.Failed(record.taskId, reason))
     }
 

@@ -34,6 +34,8 @@ data class PolicyRequest(
     val destination: Destination? = null,
     /** The negotiator task asking, written into the audit reason. */
     val taskId: String? = null,
+    /** The agent asking; consent given to that agent only (consent_rule.agent_code) then applies. */
+    val agentCode: String? = null,
 ) {
     init {
         require(domain != null || categories.isEmpty()) { "A request without a domain cannot name data categories" }

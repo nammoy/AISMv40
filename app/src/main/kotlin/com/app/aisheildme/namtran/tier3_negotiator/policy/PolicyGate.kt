@@ -18,15 +18,20 @@ class PolicyGate @Inject constructor(
     private val engine: PolicyEngine,
 ) {
 
-    suspend fun check(request: PolicyRequest): PolicyDecision {
+    suspend fun check(request: PolicyRequest): PolicyDecision = checkAudited(request).decision
+
+    /** Like [check], also returning the i_request_log row written, so later records can point at it. */
+    suspend fun checkAudited(request: PolicyRequest): AuditedDecision {
         val consent = request.domain
             ?.takeIf { request.purpose == Purpose.SHARE_WITH_VENDOR }
-            ?.let { vault.activeConsent(request.userId, it) }
+            ?.let { vault.activeConsent(request.userId, it, agentCode = request.agentCode) }
             .orEmpty()
         val decision = engine.decide(request, consent)
-        vault.recordDecision(auditEntry(request, decision))
-        return decision
+        val auditId = vault.recordDecision(auditEntry(request, decision))
+        return AuditedDecision(decision, auditId)
     }
+
+    data class AuditedDecision(val decision: PolicyDecision, val auditId: Long)
 
     private fun auditEntry(request: PolicyRequest, decision: PolicyDecision) = AiRequestLogEntity(
         user_id = request.userId,

@@ -105,6 +105,16 @@ fun ProfileScreen(
 
     MessageEffect(state.message, snackbarHostState, viewModel::onMessageShown)
 
+    if (state.showClearHistoryConfirm) {
+        ConfirmDialog(
+            title = "Clear conversation history",
+            message = "Delete every chat message with AI-ShieldMe from this device? Your vault records and the audit log are kept.",
+            confirmText = "Clear",
+            onConfirm = viewModel::clearHistory,
+            onDismiss = viewModel::dismissClearHistory,
+        )
+    }
+
     if (state.showLogoutConfirm) {
         ConfirmDialog(
             title = "Logout",
@@ -213,6 +223,12 @@ fun ProfileScreen(
                 SettingsRow(title = "Check-in History", onClick = onCheckInHistory)
                 HorizontalDivider(color = AppColors.LightBorder)
                 SettingsRow(title = "Privacy Policy", onClick = onPrivacyPolicy)
+                HorizontalDivider(color = AppColors.LightBorder)
+                SettingsRow(
+                    title = "Clear Conversation History",
+                    subtitle = "Chats with AI-ShieldMe are kept on this device for 90 days",
+                    onClick = viewModel::askClearHistory,
+                )
             }
 
             if (onAgentLab != null) {

@@ -42,6 +42,9 @@ import com.app.aisheildme.namtran.tier3_negotiator.config.CatalogPrompt
 import com.app.aisheildme.namtran.tier3_negotiator.config.CatalogStep
 import com.app.aisheildme.namtran.tier3_negotiator.config.db.PromptPurpose
 import com.app.aisheildme.namtran.tier3_negotiator.config.db.StepType
+import com.app.aisheildme.namtran.tier2_vault.gateway.RoomConversationVault
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
@@ -303,6 +306,7 @@ class HealthcareAgentTest {
                 handlers = CatalogHandlerRegistry({ catalog }, tools, emptyMap(), UnsupportedRequestHandler()),
                 gate = PolicyGate(RoomVaultGateway(db.coreDao()), PolicyEngine()),
                 currentUser = CurrentUser { userId },
+                conversations = RoomConversationVault(db.conversationDao(), clock),
             )
         }
 
@@ -313,15 +317,43 @@ class HealthcareAgentTest {
         assertEquals(TaskState.WAITING_FOR_USER, waiting.state)
         assertEquals(2, waiting.context.workflow!!.nextStep)
 
-        // Process #2 recovers (a waiting task is not failed) and finishes the workflow.
+        // Process #2 recovers (a waiting task is not failed), restores the chat and finishes the workflow.
         val second = orchestrator()
+        val history = second.history()
+        assertEquals(question.taskId, history.waitingTaskId)
+        assertEquals("Which doctor? Give me a last name.", history.waitingQuestion)
+        assertEquals(listOf(true to "Show me one of my doctors", false to "Which doctor? Give me a last name."), history.turns.map { it.fromUser to it.text })
+
+        val followed = async(start = CoroutineStart.UNDISPATCHED) { second.follow(question.taskId).toList() }
         second.respond(question.taskId, UserAnswer.Text("Okafor"))
+        assertTrue(followed.await().last() is TaskUpdate.Completed)
         val done = TaskStore(RoomTaskVault(db.negotiatorTaskDao())).get(question.taskId)!!
         assertEquals(TaskState.COMPLETED, done.state)
         assertEquals("Dr. Marcus Okafor, cardiology, Lakeview Heart Center (sample), (555) 010-2002, okafor@sample-heart.test.", done.resultText)
         assertNull("Step outputs are not kept with the finished task", done.context.workflow)
         // Consent is checked again before the resumed steps read the vault: one audit row per run.
-        assertEquals(2, db.coreDao().aiRequests(userId).size)
+        val audit = db.coreDao().aiRequests(userId)
+        assertEquals(2, audit.size)
+
+        // Vault v8: the whole chat is in the history, the answer with its source line.
+        val turns = db.conversationDao().recentTurns(userId, 10)
+        assertEquals(4, turns.size)
+        assertEquals("Okafor", turns[2].text)
+        assertEquals("Processed on-device · source: your vault (1 doctor record)", turns[3].provenance)
+        assertEquals("HEALTHCARE.LIST_DOCTORS", turns[3].intent_code)
+        assertNull(second.history().waitingTaskId)
+
+        // The execution log: what ran, under which audit row, never the data.
+        val logged = db.conversationDao().executionsForTask(question.taskId)
+        assertEquals(listOf("1 ASK_USER ASKED", "2 TOOL OK"), logged.map { "${it.step_no} ${it.step_type} ${it.status}" })
+        assertEquals(1, logged[1].record_count)
+        assertEquals("RULES", logged[0].router_source)
+        assertNull("Router source isn't known after a restart", logged[1].router_source)
+        assertEquals(audit.map { it.ai_request_id }.sorted(), logged.map { it.ai_request_id!! }.sorted())
+        assertTrue(logged.none { it.toString().contains("Okafor") })
+
+        assertEquals(4, second.clearHistory())
+        assertTrue(second.history().turns.isEmpty())
     }
 
     // ---- Sample data ----
