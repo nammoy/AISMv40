@@ -353,7 +353,7 @@ passes (115/115 answered, one audit row each, 0 bytes on the network).
 | Agents | `IndustryAgent.intents` is a set of `IntentKey`; `HealthcareAgent` names its six intents in its companion and a test checks they equal the seed file's HEALTHCARE intents |
 | Validator | New errors: an intent name used by two agents; a routing prompt missing or not using exactly its placeholders |
 | Tests | `RouterCatalogParityTest` (replaces `AgentCatalogParityTest`): routing and retry prompts match `src/test/resources/router/phase1-routing-prompts.txt`, rendered by the Phase 1 code at 8b8a589, character for character. `RouterAccuracyTest` now also requires the whole fixed set. Test intent names live in `sharedTest/.../TestIntents.kt`; JVM tests use `TestSchema` (real seed files), device tests `DeviceSchema` (the APK's assets) |
-| Still in code | A route carries the `Industry` enum, so an agent whose code is not an industry is valid config but can't be routed to yet (warning); this changes with the demo agent in 2.0f |
+| Still in code | A route carries the `Industry` enum, so an agent whose code is not an industry is valid config but can't be routed to yet (warning); this changes with the demo agent in 2.0f (done: see 2.0f) |
 
 ### 2.0c status: done (2026-12-02)
 
@@ -419,7 +419,26 @@ tasks and consent rules and matches a fresh install; on the Pixel the app upgrad
 | Agent Lab | "Execution log" section: newest 20 steps with status, tool / prompt, records, duration, error code, router source and audit row |
 | Profile | "Clear Conversation History" with a confirmation; vault records and the audit log are kept |
 | Tests | `VaultMigrationTest.migrate7To8_…` (rows kept, `agent_code` null, CHECK triggers, cascade / set-null), `ConversationVaultTest` (order, per user, 90-day retention, clear, steps per user), `VaultGatewayTest` agent consent, `WorkflowRunnerTest` step events (3), `AgentChatViewModelTest` restore and answer after restart, and the process-death exit test now also checks history, `history()` / `follow()`, step rows with their audit ids, and `clearHistory()` |
-## 9. Risks
+### 2.0f status: done (2026-12-03)
+
+The catalog's `policy_rules` now apply, and only ever make a decision stricter. A new agent can be
+added purely in configuration: the test-only "Demo" agent (a seed file under test resources) is
+routed, runs its workflow and answers end to end without any engine code knowing it. Exit checks:
+`PolicyRuleOverlayTest.no_combination_of_rules_ever_loosens_any_core_decision` (every core decision
+× every single rule, every pair and 3,000 random lists of up to 6 rules: over 380,000 cases) and
+`DemoAgentTest`. 398 unit tests pass (12 new); on the Pixel `Phase1ExitDeviceTest` and
+`RouterDeviceAccuracyTest` pass.
+
+| Item | Where |
+|---|---|
+| Prompt templates | Already in the config DB since 2.0a (`prompt_templates`, `CatalogPrompt.render` with strict placeholders) and used by the runner since 2.0d; the demo agent's question and answers are prompt rows |
+| Overlay | `policy/PolicyRuleOverlay.kt`: applied by `PolicyGate` after `PolicyEngine.decide` and before the audit row, so the audit shows the final decision with `[policy rules: code: reason]` added. Scopes AGENT, INTENT (`<agent>.<intent>`), TOOL, DOMAIN, CATEGORY. Effects: DENY; ASK_USER / MINIMIZE (raise the decision); WITHHOLD_CATEGORY `{"category": …}` (moves it to withheld; nothing left → DENY); LIMIT `{"max_records": n}` (smallest wins). A broken parameter denies. Decisions are ranked APPROVE < MINIMIZE (= MASK) < ASK_USER < DENY in code |
+| Request context | `PolicyRequest.intentCode` and `toolCodes`; `PolicyDecision.maxRecords`; `DataNeeds.tools` (the workflow's tools). The orchestrator passes agent and intent on both its checks |
+| Runner | A tool returning more records than `maxRecords` is refused (`DENIED`, error code `LIMIT`) |
+| Any agent code | `Industry` is now a value class over the agent code, built from the catalog. `IntentSchema.agents` lists the enabled agents and `JsonGuard` accepts exactly those, so a config-only agent can be routed to. The validator's "not an Industry" warning is gone |
+| Validator | New errors: WITHHOLD_CATEGORY without a known `params.category`; LIMIT without a whole `params.max_records` ≥ 1 |
+| Demo agent | `app/src/test/resources/agent_config/agents/demo.json`: agent DEMO (domain DOCTOR), intent `PICK_DOCTOR` (term "demo"), grant of `vault.health.doctors`, workflow ASK_USER → TOOL (`out.doctor`) → BRANCH `empty(found)` → two ANSWER prompts, and its own LIMIT 1 rule. Loaded with the real seed files through the normal parser |
+| Tests | `PolicyRuleOverlayTest` (7: each effect, scope matching, broken parameters, the property test), `DemoAgentTest` (4: seed valid and routable; end to end with both branches, execution log and audit reason; a DENY rule blocks it before any step while Healthcare still answers; a LIMIT rule on the doctors tool stops a 4-record list but lets one named doctor through), validator parameter tests, `IntentSchemaTest` config-only agent |## 9. Risks
 
 | Risk | Mitigation |
 |---|---|
