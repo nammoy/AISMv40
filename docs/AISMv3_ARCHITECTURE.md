@@ -140,6 +140,11 @@ has approved and verifies what comes back.
 | **Requests / transactions** | Every outbound action is a `VendorRequest` with status `DRAFT → APPROVED → SENT → ACKNOWLEDGED → COMPLETED / FAILED`, stored with an outbox so it survives offline use and restarts (WorkManager). Responses become `VendorTransaction` records linked through `user_domain_record_link`. Requests are idempotent and retries back off. |
 | **Credential store** | OAuth tokens and API keys in Android Keystore-backed storage, never in Room as plain text. |
 
+**Network (decided 2026-12-02, R.11).** Tier 4 is the only tier that may use the network. Beyond vendor
+connectors this includes **web search** and a **cloud AI model** over REST, through a stateless relay
+that holds the API keys. Both are off by default, every send is approved by the user, no vault data is
+sent, and replies are treated as untrusted data. Plan: docs/AISMv4_HYBRID_AI_WEB.md.
+
 ---
 
 ## 3. End-to-end flow
@@ -369,6 +374,10 @@ extraction is reviewed by the user before anything is saved.
 - First live connector: **FHIR** (patient-access APIs, read-only import into `fhir_resource` and
   the clinical tables). It's a standard API with sandbox servers available.
 - Policy decisions now gate outbound data (`MASK` / `MINIMIZE` applied to payloads).
+- Hybrid AI and web search (3.12 – 3.16): outbound filter, web search and cloud AI connectors,
+  relay server, a configuration-only GENERAL agent. See `docs/AISMv4_HYBRID_AI_WEB.md`.
+- Privacy and legal review (R.6) before any of this ships, now including HIPAA safeguards, the FTC
+  Health Breach Notification Rule and state health privacy laws.
 
 **Exit:** connect a FHIR sandbox, import records, revoke consent, and confirm that no further
 calls are made. Every request and response is stored and verified.
