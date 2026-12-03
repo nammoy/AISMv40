@@ -9,6 +9,7 @@ import com.app.aisheildme.namtran.tier3_negotiator.llm.PromptTemplates
 import com.app.aisheildme.namtran.tier3_negotiator.policy.Purpose
 import com.app.aisheildme.namtran.tier3_negotiator.router.Industry
 import com.app.aisheildme.namtran.tier3_negotiator.router.Slot
+import com.app.aisheildme.namtran.tier3_negotiator.workflow.WorkflowCondition
 
 /** One problem found in the configuration. */
 data class CatalogIssue(
@@ -115,6 +116,7 @@ class AgentCatalogValidator(
                 steps.flatMap { it.inputMap.values }.filter { it.startsWith(SLOT_INPUT) }.map { it.removePrefix(SLOT_INPUT) }
                     .filterNot { it in intent.slots }.distinct()
                     .forEach { error(a, "${intent.code}: workflow ${intent.workflowCode} reads slot $it, which the intent doesn't declare") }
+                checkSteps(intent.code, intent.workflowCode!!, intent.slots.toSet(), steps, catalog) { error(a, it) }
             }
         }
 
@@ -234,11 +236,46 @@ class AgentCatalogValidator(
         return issues
     }
 
+    /**
+     * Step-level rules of the workflow runner (2.0d): `out.x` inputs, conditions and prompt
+     * placeholders must refer to outputs of the workflow or slots of [intent].
+     */
+    private fun checkSteps(intent: String, workflow: String, slots: Set<String>, steps: List<CatalogStep>, catalog: AgentCatalog, error: (String) -> Unit) {
+        val w = "$intent: workflow $workflow"
+        val outputs = steps.mapNotNull { it.outputKey }.toSet()
+        for (step in steps) {
+            val s = "$w step ${step.stepNo}"
+            step.outputKey?.let { if (!it.matches(KEY)) error("$s: output_key $it must be lowercase letters, digits and _") }
+            step.inputMap.values.filter { it.startsWith(OUTPUT_INPUT) }.map { it.removePrefix(OUTPUT_INPUT) }
+                .filterNot { it in outputs }
+                .forEach { error("$s reads out.$it, which no step of the workflow produces") }
+            step.condition?.let { text ->
+                val condition = WorkflowCondition.parse(text)
+                if (condition == null) {
+                    error("$s: condition \"$text\" isn't one of empty(x), count(x) > n, slot(x) present|missing, yes(x)")
+                } else {
+                    (condition.outputKeys - outputs).forEach { error("$s: condition reads $it, which no step produces") }
+                    (condition.slotKeys - slots).forEach { error("$s: condition reads slot $it, which the intent doesn't declare") }
+                }
+            }
+            if (step.type == StepType.BRANCH && step.nextStep == null) error("$s: a BRANCH step needs a next step to jump to")
+            step.promptCode?.let(catalog::prompt)?.placeholders
+                ?.filterNot { it in outputs || it in slots }
+                ?.forEach { error("$s: prompt ${step.promptCode} uses {{$it}}, which is neither an output of the workflow nor a slot") }
+        }
+    }
+
     companion object {
         private val NAME = Regex("[A-Z][A-Z0-9_]*")
 
         /** How a workflow step input refers to a slot of the route. */
         private const val SLOT_INPUT = "slot."
+
+        /** How a workflow step input refers to an earlier step's output. */
+        private const val OUTPUT_INPUT = "out."
+
+        /** An output key, usable as a {{placeholder}}. */
+        private val KEY = Regex("[a-z][a-z0-9_]*")
 
         /** What RuleRouter's normalizer produces: lowercase words separated by single spaces; `*` = prefix. */
         private val TERM = Regex("""[a-z0-9]+( [a-z0-9]+)*\*?""")

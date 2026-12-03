@@ -93,26 +93,9 @@ class Orchestrator @Inject constructor(
                     )
                 }
                 val handler = handlers.handlerFor(route)
-                val needs = handler.needs(route)
-                if (needs.isEmpty) {
-                    handler.start(scopeOf(routed, route))
-                } else {
-                    // Policy first: the decision is logged before the handler reads any vault data.
-                    val request = PolicyRequest(
-                        userId = routed.userId,
-                        domain = needs.domain,
-                        categories = needs.categories,
-                        purpose = Purpose.LOCAL_ANSWER,
-                        taskId = routed.taskId,
-                    )
-                    val decision = gate.check(request)
-                    preCheck = PreCheck(request, decision)
-                    if (!decision.permitsUse) {
-                        StepResult.Fail("$NOT_ALLOWED ${decision.reason}")
-                    } else {
-                        handler.start(scopeOf(routed, route).copy(consent = decision))
-                    }
-                }
+                val (result, check) = withConsent(routed, route, handler) { scope -> handler.start(scope) }
+                preCheck = check
+                result
             }
             apply(record.taskId, result, preCheck)
         }
@@ -138,8 +121,17 @@ class Orchestrator @Inject constructor(
                 )
             }
             publish(TaskUpdate.Progress(taskId, WORKING))
-            val result = safely { handlers.handlerFor(routeOf(running)).resume(scopeOf(running, routeOf(running)), answer) }
-            apply(taskId, result)
+            var preCheck: PreCheck? = null
+            val result = safely {
+                val route = routeOf(running)
+                val handler = handlers.handlerFor(route)
+                // Consent may have changed while the task waited, so the policy is checked again
+                // before the next steps read any vault data.
+                val (result, check) = withConsent(running, route, handler) { scope -> handler.resume(scope, answer) }
+                preCheck = check
+                result
+            }
+            apply(taskId, result, preCheck)
         }
     }
 
@@ -147,6 +139,31 @@ class Orchestrator @Inject constructor(
         ensureRecovered()
         val userId = currentUser.userId()
         if (userId == null) emit(emptyList()) else emitAll(store.observe(userId))
+    }
+
+    /**
+     * Runs [step] with the policy decision for the data [handler] declares for [route]. The decision is
+     * made (and logged) before the step reads anything; a denial fails the step without running it.
+     */
+    private suspend fun withConsent(
+        record: TaskRecord,
+        route: Route,
+        handler: TaskHandler,
+        step: suspend (TaskScope) -> StepResult,
+    ): Pair<StepResult, PreCheck?> {
+        val needs = handler.needs(route)
+        if (needs.isEmpty) return step(scopeOf(record, route)) to null
+        val request = PolicyRequest(
+            userId = record.userId,
+            domain = needs.domain,
+            categories = needs.categories,
+            purpose = Purpose.LOCAL_ANSWER,
+            taskId = record.taskId,
+        )
+        val decision = gate.check(request)
+        val check = PreCheck(request, decision)
+        if (!decision.permitsUse) return StepResult.Fail("$NOT_ALLOWED ${decision.reason}") to check
+        return step(scopeOf(record, route).copy(consent = decision)) to check
     }
 
     /** A policy decision made before a step ran, for the data the step declared. */

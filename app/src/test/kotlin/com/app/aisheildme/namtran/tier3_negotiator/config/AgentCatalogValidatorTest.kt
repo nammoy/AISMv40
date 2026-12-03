@@ -170,4 +170,40 @@ class AgentCatalogValidatorTest {
             base.copy(prompts = base.prompts.map { if (it.template_code == "router.classify") it.copy(body = it.body.replace("{{examples}}", "")) else it }),
             "routing prompt router.classify must use exactly",
         )
+
+    // ---- Workflow runner checks (step 2.0d) ----
+
+    @Test fun workflow_steps_are_checked_against_outputs_slots_and_the_condition_grammar() {
+        val catalog = AgentCatalog.from(base)
+        val wf = catalog.intent("HEALTHCARE.LIST_DOCTORS")!!.workflowCode!!
+        val tool = catalog.workflows.getValue(wf).single()
+        fun step(no: Int, type: StepType, out: String? = null, condition: String? = null, inputs: Map<String, String> = emptyMap(), prompt: String? = null, next: Int? = null) =
+            CatalogStep(wf, no, type, if (type == StepType.TOOL) tool.toolCode else null, prompt, inputs, out, condition, "FAIL", next)
+        val steps = listOf(
+            tool.copy(outputKey = "Found"),
+            step(2, StepType.TOOL, inputs = mapOf("doctor_name" to "out.doctor")),
+            step(3, StepType.BRANCH, condition = "count(found) => 1", next = 5),
+            step(4, StepType.BRANCH, condition = "empty(nothing)"),
+            step(5, StepType.ANSWER, condition = "slot(time_range) present"),
+            step(6, StepType.ANSWER, prompt = "healthcare.booking_not_yet"),
+        )
+        val withPlaceholder = catalog.copy(
+            workflows = catalog.workflows + (wf to steps),
+            prompts = catalog.prompts.map { if (it.code == "healthcare.booking_not_yet") it.copy(body = it.body + " {{when}}") else it },
+        )
+        val messages = AgentCatalogValidator().validate(withPlaceholder).filter { it.severity == CatalogIssue.Severity.ERROR }.map { it.message }
+        val w = "HEALTHCARE.LIST_DOCTORS: workflow $wf step"
+        listOf(
+            "$w 1: output_key Found must be lowercase letters, digits and _",
+            "$w 2 reads out.doctor, which no step of the workflow produces",
+            "$w 3: condition \"count(found) => 1\" isn't one of empty(x), count(x) > n, slot(x) present|missing, yes(x)",
+            "$w 4: condition reads nothing, which no step produces",
+            "$w 4: a BRANCH step needs a next step to jump to",
+            "$w 5: condition reads slot time_range, which the intent doesn't declare",
+            "$w 6: prompt healthcare.booking_not_yet uses {{when}}, which is neither an output of the workflow nor a slot",
+        ).forEach { assertTrue("Missing: $it\nGot:\n${messages.joinToString("\n")}", it in messages) }
+
+        val clean = AgentCatalogValidator().validate(catalog).filter { it.severity == CatalogIssue.Severity.ERROR }
+        assertTrue(clean.joinToString("\n"), clean.isEmpty())
+    }
 }

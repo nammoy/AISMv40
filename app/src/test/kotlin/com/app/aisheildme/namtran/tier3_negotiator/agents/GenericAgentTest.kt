@@ -157,11 +157,19 @@ class GenericAgentTest {
         assertEquals(1, recorders.getValue(HealthTools.ALLERGIES).calls.size)
     }
 
-    @Test fun steps_the_workflow_runner_will_add_are_refused_for_now() = runTest {
+    @Test fun an_ask_user_step_waits_and_the_agent_resumes_it() = runTest {
         val workflow = RealSeed.catalog.intent("HEALTHCARE.LIST_ALLERGIES")!!.workflowCode!!
-        val ask = CatalogStep(workflow, 1, StepType.ASK_USER, null, "healthcare.booking_not_yet", emptyMap(), null, null, "FAIL", null)
-        val catalog = RealSeed.catalog.copy(workflows = RealSeed.catalog.workflows + (workflow to listOf(ask)))
-        assertTrue(agent(catalog).run(Healthcare.LIST_ALLERGIES) is StepResult.Fail)
+        val ask = CatalogStep(workflow, 1, StepType.ASK_USER, null, "healthcare.booking_not_yet", emptyMap(), "reply", null, "FAIL", null)
+        val tool = RealSeed.catalog.workflows.getValue(workflow).single().copy(stepNo = 2)
+        val catalog = RealSeed.catalog.copy(workflows = RealSeed.catalog.workflows + (workflow to listOf(ask, tool)))
+        val question = agent(catalog).run(Healthcare.LIST_ALLERGIES) as StepResult.Ask
+        assertTrue(question.question.startsWith("I can't book appointments yet."))
+        assertTrue(recorders.getValue(HealthTools.ALLERGIES).calls.isEmpty())
+
+        val scope = TaskScope("t1", 7L, route(Healthcare.LIST_ALLERGIES), question.context!!, consentFor(Healthcare.LIST_ALLERGIES))
+        val answer = agent(catalog).resume(scope, UserAnswer.Text("ok")) as StepResult.Answer
+        assertEquals("ok (2)", answer.text)
+        assertEquals(1, recorders.getValue(HealthTools.ALLERGIES).calls.size)
     }
 
     // ---- Registry ----

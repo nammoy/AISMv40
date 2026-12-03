@@ -36,6 +36,13 @@ import com.app.aisheildme.namtran.tier3_negotiator.router.TestIntents.Healthcare
 import com.app.aisheildme.namtran.tier3_negotiator.router.Route
 import com.app.aisheildme.namtran.tier3_negotiator.router.TestSchema
 import com.app.aisheildme.namtran.tier3_negotiator.router.classify
+import com.app.aisheildme.namtran.tier3_negotiator.TaskState
+import com.app.aisheildme.namtran.tier3_negotiator.UserAnswer
+import com.app.aisheildme.namtran.tier3_negotiator.config.CatalogPrompt
+import com.app.aisheildme.namtran.tier3_negotiator.config.CatalogStep
+import com.app.aisheildme.namtran.tier3_negotiator.config.db.PromptPurpose
+import com.app.aisheildme.namtran.tier3_negotiator.config.db.StepType
+import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -266,6 +273,54 @@ class HealthcareAgentTest {
         // A question no agent handles still gets the unsupported reply and its own audit row.
         val other = orchestrator.submit(UserInput("What's my account balance?")).toList().last() as TaskUpdate.Completed
         assertEquals(UnsupportedRequestHandler.REPLY, other.answer)
+        assertEquals(2, db.coreDao().aiRequests(userId).size)
+    }
+
+    /**
+     * Exit criterion of step 2.0d: a multi-step workflow that asks the user a question carries on
+     * after the process died. Orchestrator #2 shares only the database with orchestrator #1.
+     */
+    @Test fun a_waiting_workflow_resumes_after_process_death() = runTest {
+        withSamples()
+        val which = CatalogPrompt("test.which_doctor", 1, "HEALTHCARE", PromptPurpose.ANSWER, "Which doctor? Give me a last name.", 0f, 32, null, true)
+        val steps = listOf(
+            CatalogStep("test.doctor_pick", 1, StepType.ASK_USER, null, which.code, emptyMap(), "doctor", null, "FAIL", null),
+            CatalogStep("test.doctor_pick", 2, StepType.TOOL, HealthTools.DOCTORS, null, mapOf("doctor_name" to "out.doctor"), "found", null, "FAIL", null),
+        )
+        val catalog = RealSeed.catalog.copy(
+            agents = RealSeed.catalog.agents.map { a ->
+                if (a.code != "HEALTHCARE") a
+                else a.copy(intents = a.intents.map { if (it.name == Healthcare.LIST_DOCTORS.name) it.copy(workflowCode = "test.doctor_pick") else it })
+            },
+            prompts = RealSeed.catalog.prompts + which,
+            workflows = RealSeed.catalog.workflows + ("test.doctor_pick" to steps),
+        )
+        fun orchestrator() = TaskStore(RoomTaskVault(db.negotiatorTaskDao())).let { store ->
+            Orchestrator(
+                engine = TaskEngine(store),
+                store = store,
+                router = IntentRouter { route(Healthcare.LIST_DOCTORS) },
+                handlers = CatalogHandlerRegistry({ catalog }, tools, emptyMap(), UnsupportedRequestHandler()),
+                gate = PolicyGate(RoomVaultGateway(db.coreDao()), PolicyEngine()),
+                currentUser = CurrentUser { userId },
+            )
+        }
+
+        // Process #1 asks, then dies (its flow is dropped).
+        val question = orchestrator().submit(UserInput("Show me one of my doctors")).take(2).toList().last() as TaskUpdate.NeedsAnswer
+        assertEquals("Which doctor? Give me a last name.", question.question)
+        val waiting = TaskStore(RoomTaskVault(db.negotiatorTaskDao())).get(question.taskId)!!
+        assertEquals(TaskState.WAITING_FOR_USER, waiting.state)
+        assertEquals(2, waiting.context.workflow!!.nextStep)
+
+        // Process #2 recovers (a waiting task is not failed) and finishes the workflow.
+        val second = orchestrator()
+        second.respond(question.taskId, UserAnswer.Text("Okafor"))
+        val done = TaskStore(RoomTaskVault(db.negotiatorTaskDao())).get(question.taskId)!!
+        assertEquals(TaskState.COMPLETED, done.state)
+        assertEquals("Dr. Marcus Okafor, cardiology, Lakeview Heart Center (sample), (555) 010-2002, okafor@sample-heart.test.", done.resultText)
+        assertNull("Step outputs are not kept with the finished task", done.context.workflow)
+        // Consent is checked again before the resumed steps read the vault: one audit row per run.
         assertEquals(2, db.coreDao().aiRequests(userId).size)
     }
 

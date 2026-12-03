@@ -3,6 +3,7 @@ package com.app.aisheildme.namtran.tier3_negotiator.orchestrator
 import com.app.aisheildme.namtran.tier3_negotiator.agents.GenericAgent
 import com.app.aisheildme.namtran.tier3_negotiator.config.AgentCatalog
 import com.app.aisheildme.namtran.tier3_negotiator.config.AgentCatalogProvider
+import com.app.aisheildme.namtran.tier3_negotiator.llm.LlmRuntime
 import com.app.aisheildme.namtran.tier3_negotiator.router.Route
 import com.app.aisheildme.namtran.tier3_negotiator.tools.AgentTool
 import javax.inject.Inject
@@ -18,6 +19,8 @@ class CatalogHandlerRegistry(
     private val tools: Map<String, AgentTool>,
     private val handlers: Map<String, TaskHandler>,
     private val unsupported: UnsupportedRequestHandler,
+    /** Gemini Nano for LLM workflow steps; null in tests that don't need it. */
+    private val llm: LlmRuntime? = null,
 ) : HandlerRegistry {
 
     @Inject constructor(
@@ -25,7 +28,8 @@ class CatalogHandlerRegistry(
         tools: Map<String, @JvmSuppressWildcards AgentTool>,
         handlers: Map<String, @JvmSuppressWildcards TaskHandler>,
         unsupported: UnsupportedRequestHandler,
-    ) : this({ catalogs.get().catalog }, tools, handlers, unsupported)
+        llm: LlmRuntime,
+    ) : this({ catalogs.get().catalog }, tools, handlers, unsupported, llm)
 
     override suspend fun handlerFor(route: Route): TaskHandler {
         val industry = route.industry
@@ -35,6 +39,6 @@ class CatalogHandlerRegistry(
         agent.handlerKey?.let { return handlers[it] ?: unsupported }
         val intent = current.intent("${agent.code}.${route.intent}")?.takeIf { it.enabled } ?: return unsupported
         if (intent.workflowCode == null) return unsupported
-        return GenericAgent(current, agent, tools)
+        return GenericAgent(current, agent, tools, llm)
     }
 }
