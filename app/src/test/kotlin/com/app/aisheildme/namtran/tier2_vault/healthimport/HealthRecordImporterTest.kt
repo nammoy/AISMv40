@@ -9,7 +9,8 @@ import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.AllergyEntity
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.DoctorRelationshipType
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.IndividualUserEntity
 import com.app.aisheildme.namtran.tier2_vault.gateway.RoomHealthVault
-import com.app.aisheildme.namtran.tier3_negotiator.agents.healthcare.HealthcareAgent
+import com.app.aisheildme.namtran.tier3_negotiator.agents.healthcare.HealthTools
+import com.app.aisheildme.namtran.tier3_negotiator.agents.healthcare.TestAgents
 import com.app.aisheildme.namtran.tier3_negotiator.memory.TaskContext
 import com.app.aisheildme.namtran.tier3_negotiator.orchestrator.StepResult
 import com.app.aisheildme.namtran.tier3_negotiator.orchestrator.TaskScope
@@ -101,7 +102,7 @@ class HealthRecordImporterTest {
     @Test fun the_healthcare_agent_answers_from_imported_records() = runTest {
         importer.import(userId, draft, draft.itemKeys.toSet())
         val clock = Clock.fixed(Instant.parse("2026-12-01T17:00:00Z"), zone)
-        val agent = HealthcareAgent(RoomHealthVault(db.clinicalDao()), clock)
+        val agent = TestAgents.healthcare(HealthTools.all(RoomHealthVault(db.clinicalDao()), clock))
 
         suspend fun ask(intent: IntentKey): String {
             val consent = PolicyDecision(AiDecision.APPROVE, "test", agent.needs(Route(intent.industry, intent.name, confidence = 1f)).categories, emptySet())

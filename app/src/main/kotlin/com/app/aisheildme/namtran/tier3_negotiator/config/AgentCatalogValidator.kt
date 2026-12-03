@@ -33,7 +33,7 @@ data class CatalogIssue(
  * categories, slots, purposes, tool implementations) and that its own references resolve.
  * It never throws: every problem comes back as a [CatalogIssue].
  *
- * @param toolImplKeys keys of the compiled tools, or null while no tools are bound (until 2.0c).
+ * @param toolImplKeys keys of the compiled tools (the Hilt AgentTool map), or null to skip that check.
  * @param handlerKeys keys of escape-hatch Kotlin handlers an agent may name.
  */
 class AgentCatalogValidator(
@@ -97,12 +97,24 @@ class AgentCatalogValidator(
                 }
             }
 
-            // Every workflow an intent uses may only call tools granted to the agent.
+            // Every workflow an intent uses may only call tools granted to the agent, and reads at most one vault domain
+            // (the policy gate checks one domain per step).
             val granted = agent.tools.map { it.toolCode }.toSet()
             agent.intents.mapNotNull { it.workflowCode }.distinct().forEach { workflow ->
-                catalog.workflows[workflow].orEmpty().mapNotNull { it.toolCode }.filterNot { it in granted }.distinct().forEach {
+                val steps = catalog.workflows[workflow].orEmpty()
+                steps.mapNotNull { it.toolCode }.filterNot { it in granted }.distinct().forEach {
                     error(a, "workflow $workflow calls $it, which is not granted to the agent")
                 }
+                val domains = steps.mapNotNull { step -> step.toolCode?.let(catalog::tool)?.vaultDomain }.toSortedSet()
+                if (domains.size > 1) error(a, "workflow $workflow reads more than one vault domain: ${domains.joinToString()}")
+            }
+
+            // A step input "slot.x" must name a slot the intent declares.
+            for (intent in agent.intents) {
+                val steps = intent.workflowCode?.let { catalog.workflows[it] } ?: continue
+                steps.flatMap { it.inputMap.values }.filter { it.startsWith(SLOT_INPUT) }.map { it.removePrefix(SLOT_INPUT) }
+                    .filterNot { it in intent.slots }.distinct()
+                    .forEach { error(a, "${intent.code}: workflow ${intent.workflowCode} reads slot $it, which the intent doesn't declare") }
             }
         }
 
@@ -224,6 +236,9 @@ class AgentCatalogValidator(
 
     companion object {
         private val NAME = Regex("[A-Z][A-Z0-9_]*")
+
+        /** How a workflow step input refers to a slot of the route. */
+        private const val SLOT_INPUT = "slot."
 
         /** What RuleRouter's normalizer produces: lowercase words separated by single spaces; `*` = prefix. */
         private val TERM = Regex("""[a-z0-9]+( [a-z0-9]+)*\*?""")

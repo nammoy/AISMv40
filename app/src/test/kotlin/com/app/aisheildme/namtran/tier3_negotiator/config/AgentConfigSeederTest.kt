@@ -32,7 +32,7 @@ class AgentConfigSeederTest {
 
     @Test fun first_run_builds_the_database_and_it_round_trips() = runTest {
         val outcome = AgentConfigSeeder(db.dao(), RealSeed).seedIfNeeded()
-        assertEquals(AgentConfigSeeder.Outcome.Rebuilt(1, previousVersion = null), outcome)
+        assertEquals(AgentConfigSeeder.Outcome.Rebuilt(RealSeed.rows.configVersion, previousVersion = null), outcome)
         assertEquals(RealSeed.rows, db.dao().loadAll())
         assertEquals(RealSeed.catalog, AgentCatalog.from(db.dao().loadAll()))
     }
@@ -40,7 +40,7 @@ class AgentConfigSeederTest {
     @Test fun nothing_is_rebuilt_when_the_files_are_unchanged() = runTest {
         val seeder = AgentConfigSeeder(db.dao(), RealSeed)
         seeder.seedIfNeeded()
-        assertEquals(AgentConfigSeeder.Outcome.UpToDate(1), seeder.seedIfNeeded())
+        assertEquals(AgentConfigSeeder.Outcome.UpToDate(RealSeed.rows.configVersion), seeder.seedIfNeeded())
     }
 
     @Test fun an_edited_file_is_picked_up_even_without_a_version_bump() = runTest {
@@ -50,7 +50,7 @@ class AgentConfigSeederTest {
 
         source.files["agents/insurance.json"] = source.files.getValue("agents/insurance.json")
             .replace("file a new insurance claim", "start a new insurance claim")
-        assertEquals(AgentConfigSeeder.Outcome.Rebuilt(1, previousVersion = 1), seeder.seedIfNeeded())
+        assertEquals(AgentConfigSeeder.Outcome.Rebuilt(RealSeed.rows.configVersion, previousVersion = RealSeed.rows.configVersion), seeder.seedIfNeeded())
         assertEquals("start a new insurance claim", AgentCatalog.from(db.dao().loadAll()).intent("INSURANCE.FILE_CLAIM")!!.description)
     }
 

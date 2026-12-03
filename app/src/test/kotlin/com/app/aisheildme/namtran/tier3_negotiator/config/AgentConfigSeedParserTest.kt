@@ -56,9 +56,10 @@ class AgentConfigSeedParserTest {
                     {"code": "common", "shared": true, "purpose": "DRAFT", "body": ["c"], "temperature": 0.5, "max_output_tokens": 40}]}""",
             ),
         )
-        assertEquals("a\n\nb", rows.prompts[0].body)
-        assertEquals("TRAVEL", rows.prompts[0].agent_code)
-        assertNull(rows.prompts[1].agent_code)
+        val answer = rows.prompts.single { it.template_code == "travel.answer" }
+        assertEquals("a\n\nb", answer.body)
+        assertEquals("TRAVEL", answer.agent_code)
+        assertNull(rows.prompts.single { it.template_code == "common" }.agent_code)
     }
 
     @Test fun unknown_vocabulary_is_rejected_with_the_file_name() {

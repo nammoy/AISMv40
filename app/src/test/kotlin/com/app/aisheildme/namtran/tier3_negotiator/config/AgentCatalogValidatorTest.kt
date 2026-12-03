@@ -102,7 +102,7 @@ class AgentCatalogValidatorTest {
     }
 
     @Test fun tool_implementations_are_checked_once_bound() {
-        val rows = base.copy(tools = listOf(tool("vault.health.allergies", SideEffect.NONE)))
+        val rows = base // the real seed: its tools are bound under their own codes
         assertError(rows, "no compiled tool is bound", validator = AgentCatalogValidator(toolImplKeys = setOf("something.else")))
         assertTrue(issues(rows, AgentCatalogValidator(toolImplKeys = null)).isEmpty())
     }

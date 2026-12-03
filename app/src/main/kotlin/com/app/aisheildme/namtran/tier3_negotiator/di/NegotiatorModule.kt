@@ -5,7 +5,7 @@ import com.app.aisheildme.namtran.tier3_negotiator.NegotiatorFacade
 import com.app.aisheildme.namtran.tier3_negotiator.llm.LlmRuntime
 import com.app.aisheildme.namtran.tier3_negotiator.llm.NanoRuntime
 import com.app.aisheildme.namtran.tier3_negotiator.orchestrator.CurrentUser
-import com.app.aisheildme.namtran.tier3_negotiator.orchestrator.DefaultHandlerRegistry
+import com.app.aisheildme.namtran.tier3_negotiator.orchestrator.CatalogHandlerRegistry
 import com.app.aisheildme.namtran.tier3_negotiator.orchestrator.HandlerRegistry
 import com.app.aisheildme.namtran.tier3_negotiator.orchestrator.Orchestrator
 import com.app.aisheildme.namtran.tier3_negotiator.router.HybridRouter
@@ -31,7 +31,7 @@ abstract class NegotiatorModule {
     abstract fun bindLlmRuntime(impl: NanoRuntime): LlmRuntime
 
     @Binds
-    abstract fun bindHandlerRegistry(impl: DefaultHandlerRegistry): HandlerRegistry
+    abstract fun bindHandlerRegistry(impl: CatalogHandlerRegistry): HandlerRegistry
 
     companion object {
         @Provides

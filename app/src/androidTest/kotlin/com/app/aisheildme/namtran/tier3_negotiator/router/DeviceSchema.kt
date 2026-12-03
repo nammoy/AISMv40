@@ -10,10 +10,11 @@ import com.app.aisheildme.namtran.tier3_negotiator.config.seed.AssetConfigSource
  * Read straight from the APK's assets, so device tests never touch the app's config database.
  */
 object DeviceSchema {
-    val real: IntentSchema by lazy {
+    val catalog: AgentCatalog by lazy {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        IntentSchema(AgentCatalog.from(AgentConfigSeedParser.parse(AssetConfigSource(context))))
+        AgentCatalog.from(AgentConfigSeedParser.parse(AssetConfigSource(context)))
     }
+    val real: IntentSchema by lazy { IntentSchema(catalog) }
     val source = IntentSchemaSource { real }
 
     /** The app's router (rules, then Gemini Nano when unsure) over the packaged seed files. */

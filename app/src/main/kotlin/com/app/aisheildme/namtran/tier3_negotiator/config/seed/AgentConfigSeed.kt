@@ -133,11 +133,16 @@ data class SeedPrompt(
     val purpose: PromptPurpose,
     /** The text as a list of lines (easier to read and diff in JSON); joined with newlines. */
     val body: List<String>,
-    val temperature: Float,
-    @SerialName("max_output_tokens") val maxOutputTokens: Int,
+    /** Model settings; only used when the prompt is sent to the model (a fixed ANSWER text never is). */
+    val temperature: Float = 0f,
+    @SerialName("max_output_tokens") val maxOutputTokens: Int = DEFAULT_MAX_OUTPUT_TOKENS,
     @SerialName("output_schema") val outputSchema: JsonObject? = null,
     val active: Boolean = true,
-)
+) {
+    companion object {
+        const val DEFAULT_MAX_OUTPUT_TOKENS = 256
+    }
+}
 
 @Serializable
 data class SeedWorkflow(
@@ -329,16 +334,17 @@ object AgentConfigSeedParser {
         unique("workflow step", steps.map { "${it.workflow_code}#${it.step_no}" })
         unique("policy rule", rules.map { it.rule_code })
 
+        // Rows in the order AgentConfigDao.loadAll reads them back, so a round trip through the database is exact.
         return AgentConfigRows(
             configVersion = manifest.configVersion,
-            agents = agents,
-            intents = intents,
+            agents = agents.sortedWith(compareBy({ it.sort_order }, { it.agent_code })),
+            intents = intents.sortedWith(compareBy({ it.sort_order }, { it.intent_code })),
             examples = examples,
-            tools = tools,
-            agentTools = agentTools,
-            prompts = prompts,
-            workflowSteps = steps,
-            policyRules = rules,
+            tools = tools.sortedBy { it.tool_code },
+            agentTools = agentTools.sortedWith(compareBy({ it.agent_code }, { it.tool_code })),
+            prompts = prompts.sortedWith(compareBy({ it.template_code }, { it.version })),
+            workflowSteps = steps.sortedWith(compareBy({ it.workflow_code }, { it.step_no })),
+            policyRules = rules.sortedWith(compareByDescending<PolicyRuleEntity> { it.priority }.thenBy { it.rule_code }),
         )
     }
 

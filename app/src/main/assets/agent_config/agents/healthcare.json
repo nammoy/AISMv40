@@ -11,6 +11,7 @@
       "name": "NEXT_APPOINTMENT",
       "description": "when the user's next doctor or dentist appointment is",
       "slots": ["doctor_name"],
+      "workflow": "healthcare.next_appointment",
       "terms": {
         "all": [
           ["@APPOINTMENT", "@SEE_DOCTOR"],
@@ -23,6 +24,7 @@
       "name": "LIST_APPOINTMENTS",
       "description": "list appointments in a time range or with a doctor",
       "slots": ["time_range", "doctor_name"],
+      "workflow": "healthcare.list_appointments",
       "terms": {
         "all": [["@APPOINTMENT"]],
         "any": ["@TIME", "show", "list", "all", "scheduled", "have", "did"],
@@ -34,6 +36,7 @@
       "description": "book, schedule or reschedule an appointment",
       "slots": ["time_range", "doctor_name"],
       "read_only": false,
+      "workflow": "healthcare.booking_not_yet",
       "terms": {
         "all": [
           ["@BOOK"],
@@ -47,6 +50,7 @@
     {
       "name": "LIST_MEDICATIONS",
       "description": "which medications or prescriptions the user takes",
+      "workflow": "healthcare.list_medications",
       "terms": {
         "all": [[
           "medication*", "meds", "med", "medicine*", "prescri*", "pill*", "drug*",
@@ -57,6 +61,7 @@
     {
       "name": "LIST_ALLERGIES",
       "description": "the user's allergies",
+      "workflow": "healthcare.list_allergies",
       "terms": {
         "all": [["allerg*"]]
       }
@@ -65,6 +70,7 @@
       "name": "LIST_DOCTORS",
       "description": "the user's doctors and their contact details",
       "slots": ["doctor_name"],
+      "workflow": "healthcare.list_doctors",
       "terms": {
         "all": [
           ["@DOCTOR"],
@@ -74,6 +80,119 @@
       },
       "examples": [
         { "text": "who is my skin doctor and what's their number", "confidence": 0.85 }
+      ]
+    }
+  ],
+  "tools": [
+    {
+      "code": "vault.health.next_appointment",
+      "kind": "VAULT_READ",
+      "description": "The next booked or requested appointment, optionally with one doctor",
+      "vault_domain": "DOCTOR",
+      "data_categories": ["reservation.details", "health.providers"],
+      "side_effect": "NONE",
+      "input_schema": { "doctor_name": "string?" },
+      "output_schema": { "text": "string", "records": "number" },
+      "impl_key": "vault.health.next_appointment"
+    },
+    {
+      "code": "vault.health.appointments",
+      "kind": "VAULT_READ",
+      "description": "Appointments in a time range (default the next 90 days), optionally with one doctor",
+      "vault_domain": "DOCTOR",
+      "data_categories": ["reservation.details", "health.providers"],
+      "side_effect": "NONE",
+      "input_schema": { "time_range": "string?", "doctor_name": "string?" },
+      "output_schema": { "text": "string", "records": "number" },
+      "impl_key": "vault.health.appointments"
+    },
+    {
+      "code": "vault.health.medications",
+      "kind": "VAULT_READ",
+      "description": "Current medications, with the prescribing doctor",
+      "vault_domain": "PERSONAL_HEALTH",
+      "data_categories": ["health.medications", "health.providers"],
+      "side_effect": "NONE",
+      "output_schema": { "text": "string", "records": "number" },
+      "impl_key": "vault.health.medications"
+    },
+    {
+      "code": "vault.health.allergies",
+      "kind": "VAULT_READ",
+      "description": "Allergies with severity and reaction",
+      "vault_domain": "PERSONAL_HEALTH",
+      "data_categories": ["health.allergies"],
+      "side_effect": "NONE",
+      "output_schema": { "text": "string", "records": "number" },
+      "impl_key": "vault.health.allergies"
+    },
+    {
+      "code": "vault.health.doctors",
+      "kind": "VAULT_READ",
+      "description": "Current doctors with contact details, or one doctor by last name",
+      "vault_domain": "DOCTOR",
+      "data_categories": ["health.providers"],
+      "side_effect": "NONE",
+      "input_schema": { "doctor_name": "string?" },
+      "output_schema": { "text": "string", "records": "number" },
+      "impl_key": "vault.health.doctors"
+    }
+  ],
+  "agent_tools": [
+    { "tool": "vault.health.next_appointment", "max_calls_per_task": 1 },
+    { "tool": "vault.health.appointments", "max_calls_per_task": 1 },
+    { "tool": "vault.health.medications", "max_calls_per_task": 1 },
+    { "tool": "vault.health.allergies", "max_calls_per_task": 1 },
+    { "tool": "vault.health.doctors", "max_calls_per_task": 1 }
+  ],
+  "workflows": [
+    {
+      "code": "healthcare.next_appointment",
+      "steps": [
+        { "type": "TOOL", "tool": "vault.health.next_appointment", "input": { "doctor_name": "slot.doctor_name" } }
+      ]
+    },
+    {
+      "code": "healthcare.list_appointments",
+      "steps": [
+        {
+          "type": "TOOL",
+          "tool": "vault.health.appointments",
+          "input": { "time_range": "slot.time_range", "doctor_name": "slot.doctor_name" }
+        }
+      ]
+    },
+    {
+      "code": "healthcare.list_medications",
+      "steps": [
+        { "type": "TOOL", "tool": "vault.health.medications" }
+      ]
+    },
+    {
+      "code": "healthcare.list_allergies",
+      "steps": [
+        { "type": "TOOL", "tool": "vault.health.allergies" }
+      ]
+    },
+    {
+      "code": "healthcare.list_doctors",
+      "steps": [
+        { "type": "TOOL", "tool": "vault.health.doctors", "input": { "doctor_name": "slot.doctor_name" } }
+      ]
+    },
+    {
+      "code": "healthcare.booking_not_yet",
+      "steps": [
+        { "type": "ANSWER", "prompt": "healthcare.booking_not_yet" }
+      ]
+    }
+  ],
+  "prompts": [
+    {
+      "code": "healthcare.booking_not_yet",
+      "purpose": "ANSWER",
+      "body": [
+        "I can't book appointments yet. Booking sends your details to a clinic, so it needs your approval and a connection to the clinic; that comes in a later version. For now I can tell you your upcoming appointments and your doctors' contact details."
       ]
     }
   ]

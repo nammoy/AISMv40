@@ -16,10 +16,10 @@ import com.app.aisheildme.namtran.tier2_vault.dev.HealthSampleData
 import com.app.aisheildme.namtran.tier2_vault.gateway.RoomHealthVault
 import com.app.aisheildme.namtran.tier2_vault.gateway.RoomTaskVault
 import com.app.aisheildme.namtran.tier2_vault.gateway.RoomVaultGateway
-import com.app.aisheildme.namtran.tier3_negotiator.agents.healthcare.HealthcareAgent
+import com.app.aisheildme.namtran.tier3_negotiator.agents.healthcare.HealthTools
 import com.app.aisheildme.namtran.tier3_negotiator.llm.NanoRuntime
 import com.app.aisheildme.namtran.tier3_negotiator.orchestrator.CurrentUser
-import com.app.aisheildme.namtran.tier3_negotiator.orchestrator.DefaultHandlerRegistry
+import com.app.aisheildme.namtran.tier3_negotiator.orchestrator.CatalogHandlerRegistry
 import com.app.aisheildme.namtran.tier3_negotiator.orchestrator.Orchestrator
 import com.app.aisheildme.namtran.tier3_negotiator.orchestrator.TaskEngine
 import com.app.aisheildme.namtran.tier3_negotiator.orchestrator.TaskStore
@@ -88,9 +88,12 @@ class Phase1ExitDeviceTest {
             engine = TaskEngine(store),
             store = store,
             router = DeviceSchema.hybridRouter(NanoRouter(NanoRuntime(ai))),
-            handlers = DefaultHandlerRegistry(
+            // The app's registry: healthcare.json's workflows on the compiled health tools (2.0c).
+            handlers = CatalogHandlerRegistry(
+                { DeviceSchema.catalog },
+                HealthTools.all(RoomHealthVault(db.clinicalDao()), clock),
+                emptyMap(),
                 UnsupportedRequestHandler(),
-                listOf(HealthcareAgent(RoomHealthVault(db.clinicalDao()), clock)),
             ),
             gate = PolicyGate(RoomVaultGateway(db.coreDao()), PolicyEngine()),
             currentUser = CurrentUser { userId },

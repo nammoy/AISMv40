@@ -17,7 +17,10 @@ import com.app.aisheildme.namtran.tier3_negotiator.TaskUpdate
 import com.app.aisheildme.namtran.tier3_negotiator.UserInput
 import com.app.aisheildme.namtran.tier3_negotiator.memory.TaskContext
 import com.app.aisheildme.namtran.tier3_negotiator.orchestrator.CurrentUser
-import com.app.aisheildme.namtran.tier3_negotiator.orchestrator.DefaultHandlerRegistry
+import com.app.aisheildme.namtran.tier3_negotiator.agents.GenericAgent
+import com.app.aisheildme.namtran.tier3_negotiator.config.AgentCatalogValidator
+import com.app.aisheildme.namtran.tier3_negotiator.config.RealSeed
+import com.app.aisheildme.namtran.tier3_negotiator.orchestrator.CatalogHandlerRegistry
 import com.app.aisheildme.namtran.tier3_negotiator.orchestrator.Orchestrator
 import com.app.aisheildme.namtran.tier3_negotiator.orchestrator.StepResult
 import com.app.aisheildme.namtran.tier3_negotiator.orchestrator.TaskEngine
@@ -51,7 +54,8 @@ import java.time.Instant
 import java.time.ZoneId
 
 /**
- * The Healthcare agent against a real (in-memory) vault filled by [HealthSampleData].
+ * The Healthcare agent (since 2.0c: the seed file's workflows run by [GenericAgent] on the compiled
+ * [HealthTools]) against a real (in-memory) vault filled by [HealthSampleData].
  * "Now" is Tuesday 1 Dec 2026, 12:00 in New York, so the sample appointments fall on
  * Thu 3 Dec (dentist), Sun 6 Dec (cancelled), Thu 10 Dec (cardiology), Thu 24 Dec (requested)
  * and Tue 10 Nov (past).
@@ -62,13 +66,15 @@ class HealthcareAgentTest {
 
     private val clock = Clock.fixed(Instant.parse("2026-12-01T17:00:00Z"), ZoneId.of("America/New_York"))
     private lateinit var db: AppDatabase
-    private lateinit var agent: HealthcareAgent
+    private lateinit var agent: GenericAgent
+    private lateinit var tools: Map<String, com.app.aisheildme.namtran.tier3_negotiator.tools.AgentTool>
     private var userId = 0L
 
     @Before fun setUp() = runTest {
         db = newVaultDb()
         userId = db.coreDao().insertUser(IndividualUserEntity(first_name = "Ada", last_name = "Lovelace"))
-        agent = HealthcareAgent(RoomHealthVault(db.clinicalDao()), clock)
+        tools = HealthTools.all(RoomHealthVault(db.clinicalDao()), clock)
+        agent = TestAgents.healthcare(tools)
     }
 
     @After fun tearDown() = db.close()
@@ -243,7 +249,7 @@ class HealthcareAgentTest {
             engine = TaskEngine(store),
             store = store,
             router = IntentRouter { rules.classify(it) },
-            handlers = DefaultHandlerRegistry(UnsupportedRequestHandler(), listOf(agent)),
+            handlers = CatalogHandlerRegistry({ RealSeed.catalog }, tools, emptyMap(), UnsupportedRequestHandler()),
             gate = PolicyGate(RoomVaultGateway(db.coreDao()), PolicyEngine()),
             currentUser = CurrentUser { userId },
         )
@@ -284,11 +290,19 @@ class HealthcareAgentTest {
         assertTrue(db.clinicalDao().reservations(userId).isEmpty())
     }
 
-    // ---- The agent's code and the seed files agree ----
+    // ---- The compiled tools and the seed files agree ----
 
-    @Test fun the_agent_answers_exactly_the_healthcare_intents_in_the_seed_files() {
-        val seeded = TestSchema.real.all.filter { it.industry == agent.industry }.map { it.key }.toSet()
-        assertEquals(seeded, agent.intents)
+    @Test fun every_healthcare_intent_has_a_workflow() {
+        val seeded = TestSchema.real.all.filter { it.industry == Healthcare.NEXT_APPOINTMENT.industry }.map { it.key }.toSet()
         assertEquals(seeded, Healthcare.run { setOf(NEXT_APPOINTMENT, LIST_APPOINTMENTS, BOOK_APPOINTMENT, LIST_MEDICATIONS, LIST_ALLERGIES, LIST_DOCTORS) })
+        for (key in seeded) {
+            val intent = RealSeed.catalog.intent("HEALTHCARE.${key.name}")!!
+            assertTrue(key.name, intent.workflowCode in RealSeed.catalog.workflows)
+        }
+    }
+
+    @Test fun the_seed_files_match_the_compiled_tools() {
+        val issues = AgentCatalogValidator(toolImplKeys = tools.keys).validate(RealSeed.catalog)
+        assertTrue("Unexpected issues:\n${issues.joinToString("\n")}", issues.isEmpty())
     }
 }

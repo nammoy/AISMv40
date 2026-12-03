@@ -8,7 +8,8 @@ import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.AiDecision
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.IndividualUserEntity
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.VitalType
 import com.app.aisheildme.namtran.tier2_vault.gateway.RoomHealthVault
-import com.app.aisheildme.namtran.tier3_negotiator.agents.healthcare.HealthcareAgent
+import com.app.aisheildme.namtran.tier3_negotiator.agents.healthcare.HealthTools
+import com.app.aisheildme.namtran.tier3_negotiator.agents.healthcare.TestAgents
 import com.app.aisheildme.namtran.tier3_negotiator.memory.TaskContext
 import com.app.aisheildme.namtran.tier3_negotiator.orchestrator.StepResult
 import com.app.aisheildme.namtran.tier3_negotiator.orchestrator.TaskScope
@@ -81,7 +82,7 @@ class HealthRecordImporterCcdaTest {
 
     @Test fun the_healthcare_agent_answers_from_the_imported_summary() = runTest {
         importer.import(userId, draft, draft.itemKeys.toSet())
-        val agent = HealthcareAgent(RoomHealthVault(db.clinicalDao()), Clock.fixed(Instant.parse("2026-12-01T17:00:00Z"), zone))
+        val agent = TestAgents.healthcare(HealthTools.all(RoomHealthVault(db.clinicalDao()), Clock.fixed(Instant.parse("2026-12-01T17:00:00Z"), zone)))
 
         suspend fun ask(intent: IntentKey): String {
             val route = Route(intent.industry, intent.name, confidence = 1f)

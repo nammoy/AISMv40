@@ -4,8 +4,6 @@ import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.VaultDomain
 import com.app.aisheildme.namtran.tier2_vault.gateway.DataCategory
 import com.app.aisheildme.namtran.tier3_negotiator.ApprovalRequest
 import com.app.aisheildme.namtran.tier3_negotiator.UserAnswer
-import com.app.aisheildme.namtran.tier3_negotiator.agents.IndustryAgent
-import com.app.aisheildme.namtran.tier3_negotiator.agents.healthcare.HealthcareAgent
 import com.app.aisheildme.namtran.tier3_negotiator.memory.TaskContext
 import com.app.aisheildme.namtran.tier3_negotiator.policy.PolicyDecision
 import com.app.aisheildme.namtran.tier3_negotiator.router.Route
@@ -74,7 +72,7 @@ interface TaskHandler {
 
 /** Picks the handler for a route. */
 fun interface HandlerRegistry {
-    fun handlerFor(route: Route): TaskHandler
+    suspend fun handlerFor(route: Route): TaskHandler
 }
 
 /** Answers requests no agent handles yet. Reads no vault data. */
@@ -91,17 +89,4 @@ class UnsupportedRequestHandler @Inject constructor() : TaskHandler {
             "appointments, medications, doctors and allergies."
         const val ON_DEVICE = "Processed on-device"
     }
-}
-
-/** Routes each request to the industry agent that handles it, or to [UnsupportedRequestHandler]. */
-class DefaultHandlerRegistry(
-    private val unsupported: UnsupportedRequestHandler,
-    private val agents: List<IndustryAgent>,
-) : HandlerRegistry {
-
-    @Inject constructor(unsupported: UnsupportedRequestHandler, healthcare: HealthcareAgent) :
-        this(unsupported, listOf(healthcare))
-
-    override fun handlerFor(route: Route): TaskHandler =
-        agents.firstOrNull { it.handles(route) } ?: unsupported
 }

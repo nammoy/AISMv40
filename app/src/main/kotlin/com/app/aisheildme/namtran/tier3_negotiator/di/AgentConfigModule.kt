@@ -7,7 +7,9 @@ import com.app.aisheildme.namtran.tier3_negotiator.config.AgentCatalogValidator
 import com.app.aisheildme.namtran.tier3_negotiator.config.CatalogIntentSchemas
 import com.app.aisheildme.namtran.tier3_negotiator.config.db.AgentConfigDatabase
 import com.app.aisheildme.namtran.tier3_negotiator.config.seed.AssetConfigSource
+import com.app.aisheildme.namtran.tier3_negotiator.orchestrator.TaskHandler
 import com.app.aisheildme.namtran.tier3_negotiator.router.IntentSchemaSource
+import com.app.aisheildme.namtran.tier3_negotiator.tools.AgentTool
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -30,12 +32,17 @@ object AgentConfigModule {
 
     @Provides
     @Singleton
-    fun provideAgentCatalogProvider(@ApplicationContext context: Context, db: AgentConfigDatabase): AgentCatalogProvider =
+    fun provideAgentCatalogProvider(
+        @ApplicationContext context: Context,
+        db: AgentConfigDatabase,
+        tools: Map<String, @JvmSuppressWildcards AgentTool>,
+        handlers: Map<String, @JvmSuppressWildcards TaskHandler>,
+    ): AgentCatalogProvider =
         AgentCatalogProvider(
             dao = db.dao(),
             source = AssetConfigSource(context),
-            // No compiled tools or escape-hatch handlers are bound until step 2.0c.
-            validator = AgentCatalogValidator(toolImplKeys = null, handlerKeys = emptySet()),
+            // Checks every tool_registry row against the compiled tools (step 2.0c).
+            validator = AgentCatalogValidator(toolImplKeys = tools.keys, handlerKeys = handlers.keys),
         )
 
     /** The intents the router may return, from the catalog (step 2.0b). */
