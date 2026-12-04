@@ -13,6 +13,7 @@ import com.app.aisheildme.namtran.BuildConfig
 import com.app.aisheildme.namtran.tier1_ui.feature.agentlab.AgentLabScreen
 import com.app.aisheildme.namtran.tier1_ui.feature.agent.AgentChatScreen
 import com.app.aisheildme.namtran.tier1_ui.feature.healthimport.HealthImportScreen
+import com.app.aisheildme.namtran.tier1_ui.feature.bankimport.BankImportScreen
 import com.app.aisheildme.namtran.tier1_ui.feature.auth.basicinfo.BasicInfoScreen
 import com.app.aisheildme.namtran.tier1_ui.feature.auth.login.LoginScreen
 import com.app.aisheildme.namtran.tier1_ui.feature.auth.onboarding.OnboardingScreen
@@ -317,12 +318,31 @@ fun AppNavHost(
         }
 
         composable<BankingRoute> {
+            val vaultViewModel: VaultGateViewModel = hiltViewModel()
+            val vaultState by vaultViewModel.state.collectAsStateWithLifecycle()
             BankingScreen(
                 onBack = navController::popBackStack,
                 onOpenStatement = { statement ->
                     handoff.put(DetailHandoff.BANK_STATEMENT, statement)
                     navController.navigate(BankStatementDetailRoute)
                 },
+                // Importing writes accounts into the vault, so it opens after the vault PIN or biometrics.
+                onImportFile = { vaultViewModel.requestUnlock { navController.navigate(BankImportRoute) } },
+            )
+            VaultGateDialog(
+                state = vaultState,
+                onPinChange = vaultViewModel::onPinChange,
+                onPinSubmit = vaultViewModel::onPinSubmit,
+                onBiometricSuccess = vaultViewModel::onBiometricSuccess,
+                onBiometricPrompted = vaultViewModel::onBiometricPrompted,
+                onDismiss = vaultViewModel::onDismiss,
+            )
+        }
+
+        composable<BankImportRoute> {
+            BankImportScreen(
+                onBack = navController::popBackStack,
+                onAskAgent = { navController.navigate(AgentChatRoute) },
             )
         }
 

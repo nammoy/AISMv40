@@ -329,6 +329,40 @@ interface CommerceDao {
     /** Their transactions go with them (ON DELETE CASCADE). */
     @Query("DELETE FROM bank_account WHERE user_id = :userId AND masked_account_number LIKE 'SAMPLE-%'")
     suspend fun deleteSampleBankAccounts(userId: Long)
+
+    // ---- Bank file import (BankFileImporter) ----
+
+    @Query(
+        """SELECT bank_account_id FROM bank_account
+           WHERE user_id = :userId AND organization_id = :organizationId AND masked_account_number = :maskedNumber""",
+    )
+    suspend fun bankAccountId(userId: Long, organizationId: Long, maskedNumber: String): Long?
+
+    @Query("SELECT external_transaction_id FROM banking_transaction WHERE bank_account_id = :accountId AND external_transaction_id IS NOT NULL")
+    suspend fun externalTransactionIds(accountId: Long): List<String>
+
+    @Query("DELETE FROM banking_transaction WHERE bank_account_id = :accountId AND external_transaction_id = :externalId")
+    suspend fun deleteTransactionByExternalId(accountId: Long, externalId: String)
+
+    /** Sum of the account's transactions dated up to [asOf], leaving out the one with [excludeId]. */
+    @Query(
+        """SELECT COALESCE(SUM(amount), 0) FROM banking_transaction
+           WHERE bank_account_id = :accountId AND transaction_date <= :asOf
+             AND (external_transaction_id IS NULL OR external_transaction_id != :excludeId)""",
+    )
+    suspend fun transactionSumUpTo(accountId: Long, asOf: String, excludeId: String): Double
+
+    @Query(
+        """SELECT MIN(transaction_date) FROM banking_transaction
+           WHERE bank_account_id = :accountId AND (external_transaction_id IS NULL OR external_transaction_id != :excludeId)""",
+    )
+    suspend fun firstTransactionDate(accountId: Long, excludeId: String): String?
+
+    @Query(
+        """SELECT MAX(transaction_date) FROM banking_transaction
+           WHERE bank_account_id = :accountId AND (external_transaction_id IS NULL OR external_transaction_id != :excludeId)""",
+    )
+    suspend fun lastTransactionDate(accountId: Long, excludeId: String): String?
 }
 
 /** One bank account for answers: no account number. [balance] is the sum of its signed amounts. */

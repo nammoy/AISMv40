@@ -121,6 +121,10 @@ data object CheckInPreviewRoute : Destination
 @Serializable
 data object CheckInReportRoute : Destination
 
+/** Banking → Import bank file (OFX, QFX or QBO). Opened only after the vault is unlocked. */
+@Serializable
+data object BankImportRoute : Destination
+
 /** Healthcare → Import health records (FHIR file). Opened only after the vault is unlocked. */
 @Serializable
 data object HealthImportRoute : Destination

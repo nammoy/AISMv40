@@ -1,0 +1,229 @@
+package com.app.aisheildme.namtran.tier2_vault.bankimport
+
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.AppDatabase
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.newVaultDb
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.AiDecision
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankAccountType
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankTransactionType
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.IndividualUserEntity
+import com.app.aisheildme.namtran.tier2_vault.gateway.RoomBankingVault
+import com.app.aisheildme.namtran.tier3_negotiator.agents.GenericAgent
+import com.app.aisheildme.namtran.tier3_negotiator.agents.banking.BankingTools
+import com.app.aisheildme.namtran.tier3_negotiator.config.RealSeed
+import com.app.aisheildme.namtran.tier3_negotiator.memory.TaskContext
+import com.app.aisheildme.namtran.tier3_negotiator.orchestrator.StepResult
+import com.app.aisheildme.namtran.tier3_negotiator.orchestrator.TaskScope
+import com.app.aisheildme.namtran.tier3_negotiator.policy.PolicyDecision
+import com.app.aisheildme.namtran.tier3_negotiator.router.IntentKey
+import com.app.aisheildme.namtran.tier3_negotiator.router.Route
+import com.app.aisheildme.namtran.tier3_negotiator.router.TestIntents.Banking
+import com.app.aisheildme.namtran.tier4_vendor.ofx.BankFileException
+import com.app.aisheildme.namtran.tier4_vendor.ofx.OfxFileReader
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneId
+
+/**
+ * Bank file import: the OFX reader on both syntaxes (made-up files in test resources/ofx), then the
+ * importer against a real (in-memory) vault, then the Banking agent answering from what was imported.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class BankFileImportTest {
+
+    private val clock = Clock.fixed(Instant.parse("2026-12-01T17:00:00Z"), ZoneId.of("America/New_York"))
+    private lateinit var db: AppDatabase
+    private var userId = 0L
+
+    private fun file(name: String) = javaClass.getResource("/ofx/$name")!!.readBytes()
+    private val bank by lazy { OfxFileReader().read(file("demo-bank.qfx"), "demo-bank.qfx") }
+    private val brokerage by lazy { OfxFileReader().read(file("demo-brokerage.ofx"), "demo-brokerage.ofx") }
+
+    @Before fun setUp() = runTest {
+        db = newVaultDb()
+        userId = db.coreDao().insertUser(IndividualUserEntity(first_name = "Ada", last_name = "Lovelace"))
+    }
+
+    @After fun tearDown() = db.close()
+
+    private suspend fun import(draft: BankImportDraft, keep: Set<String> = draft.accountKeys.toSet(), bankName: String = draft.institution!!) =
+        BankFileImporter(db).import(userId, draft, keep, bankName)
+
+    // ---- Reading ----
+
+    @Test fun reads_an_ofx_1_sgml_file_with_a_checking_account_and_a_card() {
+        assertEquals("Harbor Community Bank", bank.institution)
+        assertEquals("OFX 1.x (SGML)", bank.format)
+        assertEquals(listOf("Checking ****6789", "Credit card ****4321"), bank.accounts.map { it.label })
+
+        val checking = bank.accounts[0]
+        assertEquals(6, checking.transactions.size)
+        assertEquals(5081.21, checking.balance!!, 0.0)
+        assertEquals("2026-11-30", checking.balanceAsOf)
+        assertEquals("2026-11-01" to "2026-11-30", checking.startDate to checking.endDate)
+        val byId = checking.transactions.associateBy { it.externalId }
+        assertEquals(BankTransactionType.CREDIT, byId.getValue("CHK-1001").type)
+        assertEquals("2026-11-16", byId.getValue("CHK-1001").date)
+        assertEquals("MAPLE COURT APTS · RENT NOV", byId.getValue("CHK-1002").description)
+        assertEquals("MAPLE COURT APTS", byId.getValue("CHK-1002").merchant)
+        assertEquals(BankTransactionType.PAYMENT, byId.getValue("CHK-1003").type)
+        assertEquals(BankTransactionType.TRANSFER, byId.getValue("CHK-1004").type)
+        assertEquals(BankTransactionType.FEE, byId.getValue("CHK-1005").type)
+        val noId = checking.transactions.single { it.externalId.startsWith("gen:") }
+        assertEquals("GREEN BASKET MARKT & DELI", noId.merchant)
+        assertEquals(-86.12, noId.amount, 0.0)
+
+        val card = bank.accounts[1]
+        assertEquals(BankAccountType.CREDIT_CARD, card.type)
+        assertEquals(-97.40, card.balance!!, 0.0)
+        assertEquals(BankTransactionType.PAYMENT, card.transactions.single { it.amount > 0 }.type)
+    }
+
+    @Test fun reads_an_ofx_2_xml_file_with_an_investment_and_a_money_market_account() {
+        assertEquals("Lakeside Brokerage", brokerage.institution)
+        assertEquals("OFX 2.x (XML)", brokerage.format)
+        val investment = brokerage.accounts.single { it.type == BankAccountType.INVESTMENT }
+        val savings = brokerage.accounts.single { it.type != BankAccountType.INVESTMENT }
+        assertEquals("Investment ****5432", investment.label)
+        assertEquals(listOf(BankTransactionType.INTEREST, BankTransactionType.CREDIT), investment.transactions.map { it.type })
+        assertEquals("Value is cash plus holdings", 2067.34, investment.balance!!, 0.001)
+        assertEquals(mapOf("investment holdings" to 1, "investment trades" to 1), brokerage.skipped)
+        assertEquals(BankAccountType.SAVINGS, savings.type)
+        assertEquals("INTEREST PAID", savings.transactions.single().description)
+    }
+
+    @Test fun the_same_file_gives_the_same_made_up_ids() {
+        val again = OfxFileReader().read(file("demo-bank.qfx"))
+        assertEquals(bank.accounts[0].transactions.map { it.externalId }, again.accounts[0].transactions.map { it.externalId })
+    }
+
+    @Test fun the_bank_name_comes_from_the_file_name_when_the_file_gives_only_a_code() {
+        val coded = String(file("demo-bank.qfx")).replace("<ORG>Harbor Community Bank", "<ORG>B1")
+        assertEquals("Harbor", OfxFileReader().read(coded.toByteArray(), "Harbor1234_Activity_20261201.QFX").institution)
+        assertNull(OfxFileReader().read(coded.toByteArray(), "export.qfx").institution)
+    }
+
+    @Test fun a_file_that_is_not_ofx_is_refused_with_a_plain_reason() {
+        try {
+            OfxFileReader().read("Date,Description,Amount\n11/30/2026,NETFLIX,-15.49\n".toByteArray(), "activity.csv")
+            fail("Expected BankFileException")
+        } catch (e: BankFileException) {
+            assertTrue(e.message!!, e.message!!.startsWith("\"activity.csv\" isn't an OFX bank file."))
+        }
+        try {
+            OfxFileReader().read("<OFX><SIGNONMSGSRSV1><SONRS><STATUS><CODE>15500<SEVERITY>ERROR<MESSAGE>Sign-on invalid</STATUS></SONRS></SIGNONMSGSRSV1></OFX>".toByteArray())
+            fail("Expected BankFileException")
+        } catch (e: BankFileException) {
+            assertTrue(e.message!!, e.message!!.endsWith("The file says: Sign-on invalid."))
+        }
+    }
+
+    // ---- Saving ----
+
+    @Test fun import_saves_the_accounts_with_the_banks_balances_and_only_the_last_4_digits() = runTest {
+        val result = import(bank)
+        assertEquals("10 transactions added (2 new accounts)", result.toString())
+        assertEquals(2, result.balancesMatched)
+
+        val accounts = db.commerceDao().bankAccounts(userId)
+        assertEquals(listOf("Checking ****6789" to 5081.21, "Credit card ****4321" to -97.40), accounts.map { it.account_name to Math.round(it.balance * 100) / 100.0 })
+        assertTrue(accounts.all { it.institution == "Harbor Community Bank" })
+
+        val rows = db.commerceDao().bankTransactions(userId, "2000-01-01", "2100-01-01")
+        val adjustment = rows.single { it.description == BankFileImporter.ADJUSTMENT_DESCRIPTION && it.account_type == BankAccountType.CHECKING }
+        assertEquals("2026-11-15", adjustment.transaction_date)
+        assertEquals(BankTransactionType.TRANSFER, adjustment.transaction_type)
+        val numbers = mutableListOf<String>()
+        db.openHelper.readableDatabase.query("SELECT masked_account_number FROM bank_account ORDER BY bank_account_id").use { c -> while (c.moveToNext()) numbers += c.getString(0) }
+        assertEquals("Only the last 4 digits are stored", listOf("****6789", "****4321"), numbers)
+    }
+
+    @Test fun importing_again_or_an_overlapping_file_adds_nothing_twice() = runTest {
+        import(bank)
+        val again = import(bank)
+        assertEquals(0, again.transactions)
+        assertEquals(10, again.alreadyInVault)
+        assertEquals(2, again.accountsUpdated)
+        assertEquals(5081.21, db.commerceDao().bankAccounts(userId).first().balance, 0.001)
+        assertEquals(12, db.commerceDao().bankTransactions(userId, "2000-01-01", "2100-01-01").size) // 10 + 2 adjustments
+    }
+
+    @Test fun only_the_kept_accounts_are_saved() = runTest {
+        import(bank, keep = setOf(bank.accounts[1].key))
+        assertEquals(listOf(BankAccountType.CREDIT_CARD), db.commerceDao().bankAccounts(userId).map { it.account_type })
+    }
+
+    @Test fun an_older_file_adds_its_history_but_keeps_todays_balance() = runTest {
+        import(bank)
+        val checking = bank.accounts[0]
+        val october = bank.copy(
+            accounts = listOf(
+                checking.copy(
+                    transactions = listOf(ImportedBankTransaction("CHK-0901", "2026-10-16", BankTransactionType.DEBIT, "MAPLE COURT APTS", -1500.0, "MAPLE COURT APTS")),
+                    balance = 6581.21, balanceAsOf = "2026-10-31", startDate = "2026-10-01", endDate = "2026-10-31",
+                ),
+            ),
+        )
+        val result = import(october)
+        assertEquals(1, result.transactions)
+        assertEquals(0, result.balancesMatched)
+        assertEquals(5081.21, db.commerceDao().bankAccounts(userId).first().balance, 0.001)
+        val adjustment = db.commerceDao().bankTransactions(userId, "2000-01-01", "2100-01-01").single { it.description == BankFileImporter.ADJUSTMENT_DESCRIPTION && it.account_type == BankAccountType.CHECKING }
+        assertEquals("2026-10-15", adjustment.transaction_date)
+    }
+
+    @Test fun an_investment_account_is_saved_at_its_total_value() = runTest {
+        import(brokerage)
+        val accounts = db.commerceDao().bankAccounts(userId).associate { it.account_type to Math.round(it.balance * 100) / 100.0 }
+        assertEquals(mapOf(BankAccountType.INVESTMENT to 2067.34, BankAccountType.SAVINGS to 8506.85), accounts)
+    }
+
+    @Test fun a_name_typed_on_the_review_screen_is_used_for_the_bank() = runTest {
+        import(bank, bankName = "  Harbor Bank  ")
+        assertEquals(setOf("Harbor Bank"), db.commerceDao().bankAccounts(userId).map { it.institution }.toSet())
+    }
+
+    // ---- The Banking agent answers from the import ----
+
+    private val agent by lazy { GenericAgent(RealSeed.catalog, RealSeed.catalog.agent("BANKING")!!, BankingTools.all(RoomBankingVault(db.commerceDao()), clock)) }
+
+    private suspend fun ask(intent: IntentKey, slots: Map<String, String> = emptyMap()): String {
+        val route = Route(intent.industry, intent.name, slots, confidence = 1f)
+        val consent = PolicyDecision(AiDecision.APPROVE, "test", agent.needs(route).categories, emptySet())
+        return (agent.start(TaskScope("t1", userId, route, TaskContext(), consent)) as StepResult.Answer).text
+    }
+
+    @Test fun the_banking_agent_answers_from_an_imported_file() = runTest {
+        import(bank)
+        val balances = ask(Banking.ACCOUNT_BALANCE)
+        assertTrue(balances, balances.contains("• Checking ****6789 (checking, Harbor Community Bank): \$5,081.21"))
+        assertTrue(balances, balances.contains("you owe \$97.40"))
+
+        // Last month's spending leaves out the card payment, the transfer, pay and the balance row.
+        assertEquals(
+            "You spent \$1,655.59 last month across 6 charges. Top 5:\n" +
+                "• MAPLE COURT APTS: \$1,500.00\n" +
+                "• GREEN BASKET MARKT & DELI: \$86.12\n" +
+                "• SQ *BLUEWAVE: \$29.99\n" +
+                "• NETFLIX.COM: \$15.49\n" +
+                "• MONTHLY SERVICE FEE: \$12.00",
+            ask(Banking.SPENDING_SUMMARY, mapOf("time_range" to "last_month")),
+        )
+        // "how much do i spent on november 30": one day, not the last 30 days.
+        val nov30 = ask(Banking.SPENDING_SUMMARY, mapOf("time_range" to "date:11-30"))
+        assertTrue(nov30, nov30.startsWith("You spent \$29.99 on Nov 30 across 1 charge."))
+        assertEquals("I found no spending on Dec 1 in your vault.", ask(Banking.SPENDING_SUMMARY, mapOf("time_range" to "date:12-01")))
+    }
+}

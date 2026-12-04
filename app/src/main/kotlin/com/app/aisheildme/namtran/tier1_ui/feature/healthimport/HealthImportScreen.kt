@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -90,7 +92,8 @@ fun HealthImportScreen(
 
 @Composable
 private fun ChooseFile(onChoose: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    // Scrolls: with large text the instructions can push the button below the screen.
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text("Bring your records from your doctor's office into your vault.", style = MaterialTheme.typography.titleMedium, color = AppColors.BrandText)
         Steps(
             "1. In your patient portal (for example MyChart), look for \"Download my record\", \"Share my record\" or \"Health summary\", and download the file. A .zip is fine.",

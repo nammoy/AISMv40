@@ -33,6 +33,7 @@ import com.app.aisheildme.namtran.tier1_ui.designsystem.component.EmptyState
 import com.app.aisheildme.namtran.tier1_ui.designsystem.component.FullScreenLoader
 import com.app.aisheildme.namtran.tier1_ui.designsystem.component.PagedList
 import com.app.aisheildme.namtran.tier1_ui.designsystem.component.RecordRow
+import com.app.aisheildme.namtran.tier1_ui.designsystem.component.SettingsRow
 import com.app.aisheildme.namtran.tier1_ui.designsystem.component.SimpleAppBar
 import com.app.aisheildme.namtran.core.util.FileOpener
 import com.app.aisheildme.namtran.tier2_vault.domain.model.BankStatement
@@ -42,6 +43,7 @@ import kotlinx.coroutines.launch
 fun BankingScreen(
     onBack: () -> Unit,
     onOpenStatement: (BankStatement) -> Unit,
+    onImportFile: () -> Unit = {},
     viewModel: BankingViewModel = hiltViewModel(),
 ) {
     val paging by viewModel.paging.collectAsStateWithLifecycle()
@@ -50,20 +52,31 @@ fun BankingScreen(
         topBar = { SimpleAppBar(title = "Banking", onBack = onBack) },
         containerColor = AppColors.LightBackground,
     ) { padding ->
-        PagedList(
-            state = paging,
-            onRetry = viewModel::loadFirstPage,
-            onLoadMore = viewModel::loadNextPage,
-            key = { it.id },
-            emptyText = "No statements yet",
-            modifier = Modifier.padding(padding),
-        ) { statement ->
-            RecordRow(
-                title = statement.name,
-                subtitle = statement.shortStatementId,
-                trailingText = statement.amountText,
-                onClick = { onOpenStatement(statement) },
-            )
+        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+            Column(modifier = Modifier.padding(horizontal = 24.dp)) {
+                SettingsRow(
+                    title = "Import bank file",
+                    subtitle = "Accounts and transactions from your bank's download (OFX, QFX or QBO)",
+                    onClick = onImportFile,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Box(modifier = Modifier.weight(1f)) {
+                PagedList(
+                    state = paging,
+                    onRetry = viewModel::loadFirstPage,
+                    onLoadMore = viewModel::loadNextPage,
+                    key = { it.id },
+                    emptyText = "No statements yet",
+                ) { statement ->
+                    RecordRow(
+                        title = statement.name,
+                        subtitle = statement.shortStatementId,
+                        trailingText = statement.amountText,
+                        onClick = { onOpenStatement(statement) },
+                    )
+                }
+            }
         }
     }
 }
