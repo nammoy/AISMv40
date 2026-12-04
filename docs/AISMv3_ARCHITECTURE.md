@@ -362,6 +362,8 @@ release (R8) builds succeed.
   execution log, per-agent consent) and stricter-only policy rules. A test-only Demo agent defined
   purely in configuration answers end to end. Per-step status is in the design doc.
 - Banking, Retail and Insurance agents (read-only Q&A plus local actions).
+  **Banking (2.1) done 2026-12-03:** seed file + 4 vault reads (balances, spending, recurring
+  charges, recent charges); disputes answer "not yet". Status in the design doc.
 - Workflow engine with ask-user steps and the **approval sheet**.
 - Local workflows: medication reminder set-up, spending summary, return-window alerts, coverage
   explainer from the stored policy.

@@ -438,7 +438,29 @@ routed, runs its workflow and answers end to end without any engine code knowing
 | Any agent code | `Industry` is now a value class over the agent code, built from the catalog. `IntentSchema.agents` lists the enabled agents and `JsonGuard` accepts exactly those, so a config-only agent can be routed to. The validator's "not an Industry" warning is gone |
 | Validator | New errors: WITHHOLD_CATEGORY without a known `params.category`; LIMIT without a whole `params.max_records` ≥ 1 |
 | Demo agent | `app/src/test/resources/agent_config/agents/demo.json`: agent DEMO (domain DOCTOR), intent `PICK_DOCTOR` (term "demo"), grant of `vault.health.doctors`, workflow ASK_USER → TOOL (`out.doctor`) → BRANCH `empty(found)` → two ANSWER prompts, and its own LIMIT 1 rule. Loaded with the real seed files through the normal parser |
-| Tests | `PolicyRuleOverlayTest` (7: each effect, scope matching, broken parameters, the property test), `DemoAgentTest` (4: seed valid and routable; end to end with both branches, execution log and audit reason; a DENY rule blocks it before any step while Healthcare still answers; a LIMIT rule on the doctors tool stops a 4-record list but lets one named doctor through), validator parameter tests, `IntentSchemaTest` config-only agent |## 9. Risks
+| Tests | `PolicyRuleOverlayTest` (7: each effect, scope matching, broken parameters, the property test), `DemoAgentTest` (4: seed valid and routable; end to end with both branches, execution log and audit reason; a DENY rule blocks it before any step while Healthcare still answers; a LIMIT rule on the doctors tool stops a 4-record list but lets one named doctor through), validator parameter tests, `IntentSchemaTest` config-only agent |
+
+### 2.1 status: done (2026-12-03)
+
+The Banking agent is the first one added the Phase 2 way: a seed file plus compiled vault reads,
+with no change to the router, orchestrator, runner or policy code. All five Banking intents now
+have workflows (four read the vault, the dispute one answers "not yet"); before, they got the
+unsupported reply. Amounts are signed in the vault (money out is negative); answers are fixed
+templates, never the model. 411 unit tests pass (13 new). On the Pixel `Phase1ExitDeviceTest` passes
+115/115 with one audit row each and 0 bytes on the network; 55 answers now come from the vault (the
+Banking phrases too), and `RouterDeviceAccuracyTest` is unchanged (hard phrases 10/11).
+
+| Item | Where |
+|---|---|
+| Seed file | `agents/banking.json`: 4 tools, 4 grants (1 call each), 5 workflows, prompt `banking.dispute_not_yet`; `manifest.json` config_version 3 |
+| Vault reads | `CommerceDao.bankAccounts` (account, bank, balance = sum of signed amounts, last activity; no account number) and `bankTransactions` (user's transactions on [from, to), newest first, with account name); `tier2_vault/gateway/BankingVault` (`RoomBankingVault`, bound in `VaultGatewayModule`); `DataModule` provides `CommerceDao`. No schema change |
+| Consent | `agents/banking/ConsentedBankingReads`: accounts need `finance.account_summary`, transactions `finance.transactions`; without the account summary the account name is blanked on transactions. `finance.account_numbers` is never read |
+| Tools | `agents/banking/BankingReadTools.kt`, bound in `AgentToolModule`. `vault.banking.accounts` (open accounts, "you owe" for cards and loans, checking + savings total, closed ones counted); `vault.banking.spending` (`time_range`, default the last 30 days; total, count, top 5 merchants); `vault.banking.subscriptions` (last 100 days: same merchant, 26–35 days apart, amounts within 10%, charged in the last 40 days); `vault.banking.charges` (`time_range`, default the last 30 days; latest 10 with account). Spending, subscriptions and charges leave out transfers and card payments. `TimeRanges.lastDays(n)` added |
+| Sample data | `tier2_vault/dev/BankingSampleData`: one fictional bank, checking, savings, credit card and a closed account, 41 transactions over 120 days (masked number `SAMPLE-…`; removing an account removes its transactions). Agent Lab's Add / Remove now handles health and banking samples together |
+| Tests | `BankingAgentTest` (13: each answer against the sample vault, time-range slot, empty vault, consent narrowing and refusal, no tool reads account numbers, every intent has a workflow, orchestrator end to end with one `finance.transactions` audit row, sample add / remove keeps real accounts). `GenericAgentTest` and `HealthcareAgentTest` now use a Retail intent as the "no workflow" example; the seed-vs-tools check includes the banking tools. `Phase1ExitDeviceTest` also gets the banking tools and sample data |
+| Not yet | QBO and Credit Karma data (the agent's other two domains); disputes (need approval and a bank connection, Phase 3) |
+
+## 9. Risks
 
 | Risk | Mitigation |
 |---|---|
