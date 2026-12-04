@@ -11,6 +11,7 @@
       "name": "SPENDING_SUMMARY",
       "description": "how much the user spent, or on what",
       "slots": ["time_range"],
+      "workflow": "banking.spending_summary",
       "terms": {
         "all": [["spend*", "spent", "expense*", "money going", "where is my money"]]
       }
@@ -18,6 +19,7 @@
     {
       "name": "ACCOUNT_BALANCE",
       "description": "how much money is in the user's bank accounts",
+      "workflow": "banking.account_balance",
       "terms": {
         "all": [["balance*", "how much money", "how much is in", "money do i have"]],
         "any": ["account*", "bank", "checking", "savings"]
@@ -29,6 +31,7 @@
     {
       "name": "LIST_SUBSCRIPTIONS",
       "description": "recurring payments and subscriptions",
+      "workflow": "banking.list_subscriptions",
       "terms": {
         "all": [[
           "subscription*", "recurring", "streaming", "netflix", "spotify", "hulu", "membership*",
@@ -40,6 +43,7 @@
       "name": "EXPLAIN_CHARGE",
       "description": "what a specific charge or transaction was",
       "slots": ["time_range"],
+      "workflow": "banking.explain_charge",
       "terms": {
         "all": [["charge*", "charged", "transaction*", "payment*"]],
         "any": ["what", "explain", "why", "recognize", "dont recognize"],
@@ -51,9 +55,101 @@
       "description": "dispute a charge or report fraud",
       "slots": ["time_range"],
       "read_only": false,
+      "workflow": "banking.dispute_not_yet",
       "terms": {
         "all": [["@DISPUTE"]]
       }
+    }
+  ],
+  "tools": [
+    {
+      "code": "vault.banking.accounts",
+      "kind": "VAULT_READ",
+      "description": "Open bank accounts with their bank and balance; never account numbers",
+      "vault_domain": "BANKING",
+      "data_categories": ["finance.account_summary"],
+      "side_effect": "NONE",
+      "output_schema": { "text": "string", "records": "number" },
+      "impl_key": "vault.banking.accounts"
+    },
+    {
+      "code": "vault.banking.spending",
+      "kind": "VAULT_READ",
+      "description": "Money spent in a time range (default the last 30 days), with the biggest merchants",
+      "vault_domain": "BANKING",
+      "data_categories": ["finance.transactions"],
+      "side_effect": "NONE",
+      "input_schema": { "time_range": "string?" },
+      "output_schema": { "text": "string", "records": "number" },
+      "impl_key": "vault.banking.spending"
+    },
+    {
+      "code": "vault.banking.subscriptions",
+      "kind": "VAULT_READ",
+      "description": "Recurring monthly charges found in the last 100 days of transactions",
+      "vault_domain": "BANKING",
+      "data_categories": ["finance.transactions"],
+      "side_effect": "NONE",
+      "output_schema": { "text": "string", "records": "number" },
+      "impl_key": "vault.banking.subscriptions"
+    },
+    {
+      "code": "vault.banking.charges",
+      "kind": "VAULT_READ",
+      "description": "Charges in a time range (default the last 30 days), newest first, with the account they were on",
+      "vault_domain": "BANKING",
+      "data_categories": ["finance.transactions", "finance.account_summary"],
+      "side_effect": "NONE",
+      "input_schema": { "time_range": "string?" },
+      "output_schema": { "text": "string", "records": "number" },
+      "impl_key": "vault.banking.charges"
+    }
+  ],
+  "agent_tools": [
+    { "tool": "vault.banking.accounts", "max_calls_per_task": 1 },
+    { "tool": "vault.banking.spending", "max_calls_per_task": 1 },
+    { "tool": "vault.banking.subscriptions", "max_calls_per_task": 1 },
+    { "tool": "vault.banking.charges", "max_calls_per_task": 1 }
+  ],
+  "workflows": [
+    {
+      "code": "banking.account_balance",
+      "steps": [
+        { "type": "TOOL", "tool": "vault.banking.accounts" }
+      ]
+    },
+    {
+      "code": "banking.spending_summary",
+      "steps": [
+        { "type": "TOOL", "tool": "vault.banking.spending", "input": { "time_range": "slot.time_range" } }
+      ]
+    },
+    {
+      "code": "banking.list_subscriptions",
+      "steps": [
+        { "type": "TOOL", "tool": "vault.banking.subscriptions" }
+      ]
+    },
+    {
+      "code": "banking.explain_charge",
+      "steps": [
+        { "type": "TOOL", "tool": "vault.banking.charges", "input": { "time_range": "slot.time_range" } }
+      ]
+    },
+    {
+      "code": "banking.dispute_not_yet",
+      "steps": [
+        { "type": "ANSWER", "prompt": "banking.dispute_not_yet" }
+      ]
+    }
+  ],
+  "prompts": [
+    {
+      "code": "banking.dispute_not_yet",
+      "purpose": "ANSWER",
+      "body": [
+        "I can't dispute charges yet. A dispute sends your details to your bank, so it needs your approval and a connection to the bank; that comes in a later version. For now, call the number on the back of your card. I can list your recent charges so you can find the one to dispute."
+      ]
     }
   ]
 }

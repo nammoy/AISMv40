@@ -295,7 +295,66 @@ interface CommerceDao {
     suspend fun transactions(accountId: Long, from: String, to: String): List<BankingTransactionEntity>
     @Query("SELECT COALESCE(SUM(amount), 0) FROM banking_transaction WHERE bank_account_id = :accountId")
     suspend fun balance(accountId: Long): Double
+
+    /** The user's bank accounts with their bank and balance (sum of signed amounts); no account numbers. */
+    @Query(
+        """SELECT a.bank_account_id, a.account_type, a.account_name, o.organization_name AS institution,
+                  a.currency_code, a.closed_date, COALESCE(SUM(t.amount), 0) AS balance,
+                  MAX(t.transaction_date) AS last_activity
+           FROM bank_account a
+           JOIN organization o ON o.organization_id = a.organization_id
+           LEFT JOIN banking_transaction t ON t.bank_account_id = a.bank_account_id
+           WHERE a.user_id = :userId
+           GROUP BY a.bank_account_id
+           ORDER BY a.bank_account_id""",
+    )
+    suspend fun bankAccounts(userId: Long): List<BankAccountRow>
+
+    /** The user's transactions on [from, to) (plain dates), newest first, with the account name. */
+    @Query(
+        """SELECT t.banking_transaction_id, t.bank_account_id, a.account_name, a.account_type,
+                  t.transaction_date, t.transaction_type, t.description, t.amount, t.merchant_name
+           FROM banking_transaction t
+           JOIN bank_account a ON a.bank_account_id = t.bank_account_id
+           WHERE a.user_id = :userId AND t.transaction_date >= :from AND t.transaction_date < :to
+           ORDER BY t.transaction_date DESC, t.banking_transaction_id DESC""",
+    )
+    suspend fun bankTransactions(userId: Long, from: String, to: String): List<BankTransactionRow>
+
+    // ---- Sample banking data (dev only): bank_account.masked_account_number 'SAMPLE-…'. ----
+
+    @Query("SELECT COUNT(*) FROM bank_account WHERE user_id = :userId AND masked_account_number LIKE 'SAMPLE-%'")
+    suspend fun sampleBankAccountCount(userId: Long): Int
+
+    /** Their transactions go with them (ON DELETE CASCADE). */
+    @Query("DELETE FROM bank_account WHERE user_id = :userId AND masked_account_number LIKE 'SAMPLE-%'")
+    suspend fun deleteSampleBankAccounts(userId: Long)
 }
+
+/** One bank account for answers: no account number. [balance] is the sum of its signed amounts. */
+data class BankAccountRow(
+    val bank_account_id: Long,
+    val account_type: BankAccountType,
+    val account_name: String?,
+    val institution: String,
+    val currency_code: String,
+    val closed_date: String?,
+    val balance: Double,
+    val last_activity: String?,
+)
+
+/** One transaction for answers. [amount] is signed: money out is negative. */
+data class BankTransactionRow(
+    val banking_transaction_id: Long,
+    val bank_account_id: Long,
+    val account_name: String?,
+    val account_type: BankAccountType,
+    val transaction_date: String,
+    val transaction_type: BankTransactionType,
+    val description: String,
+    val amount: Double,
+    val merchant_name: String?,
+)
 
 // =========================================================
 // QUICKBOOKS ONLINE / CREDIT KARMA

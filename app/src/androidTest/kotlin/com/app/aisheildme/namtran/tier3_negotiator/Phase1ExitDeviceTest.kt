@@ -12,10 +12,13 @@ import com.app.aisheildme.namtran.tier2_vault.data.ai.OnDeviceAi
 import com.app.aisheildme.namtran.tier2_vault.data.ai.OnDeviceAiStatus
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.AppDatabase
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.IndividualUserEntity
+import com.app.aisheildme.namtran.tier2_vault.dev.BankingSampleData
 import com.app.aisheildme.namtran.tier2_vault.dev.HealthSampleData
+import com.app.aisheildme.namtran.tier2_vault.gateway.RoomBankingVault
 import com.app.aisheildme.namtran.tier2_vault.gateway.RoomHealthVault
 import com.app.aisheildme.namtran.tier2_vault.gateway.RoomTaskVault
 import com.app.aisheildme.namtran.tier2_vault.gateway.RoomVaultGateway
+import com.app.aisheildme.namtran.tier3_negotiator.agents.banking.BankingTools
 import com.app.aisheildme.namtran.tier3_negotiator.agents.healthcare.HealthTools
 import com.app.aisheildme.namtran.tier3_negotiator.llm.NanoRuntime
 import com.app.aisheildme.namtran.tier3_negotiator.orchestrator.CurrentUser
@@ -71,6 +74,7 @@ class Phase1ExitDeviceTest {
                 .build()
             userId = db.coreDao().insertUser(IndividualUserEntity(first_name = "Exit", last_name = "Check"))
             HealthSampleData(db, Clock.systemDefaultZone()).add(userId)
+            BankingSampleData(db, Clock.systemDefaultZone()).add(userId)
         }
     }
 
@@ -88,10 +92,10 @@ class Phase1ExitDeviceTest {
             engine = TaskEngine(store),
             store = store,
             router = DeviceSchema.hybridRouter(NanoRouter(NanoRuntime(ai))),
-            // The app's registry: healthcare.json's workflows on the compiled health tools (2.0c).
+            // The app's registry: the seed files' workflows on the compiled health (2.0c) and banking (2.1) tools.
             handlers = CatalogHandlerRegistry(
                 { DeviceSchema.catalog },
-                HealthTools.all(RoomHealthVault(db.clinicalDao()), clock),
+                HealthTools.all(RoomHealthVault(db.clinicalDao()), clock) + BankingTools.all(RoomBankingVault(db.commerceDao()), clock),
                 emptyMap(),
                 UnsupportedRequestHandler(),
             ),

@@ -1,5 +1,10 @@
 package com.app.aisheildme.namtran.tier3_negotiator.di
 
+import com.app.aisheildme.namtran.tier3_negotiator.agents.banking.AccountsTool
+import com.app.aisheildme.namtran.tier3_negotiator.agents.banking.BankingTools
+import com.app.aisheildme.namtran.tier3_negotiator.agents.banking.ChargesTool
+import com.app.aisheildme.namtran.tier3_negotiator.agents.banking.SpendingTool
+import com.app.aisheildme.namtran.tier3_negotiator.agents.banking.SubscriptionsTool
 import com.app.aisheildme.namtran.tier3_negotiator.agents.healthcare.AllergiesTool
 import com.app.aisheildme.namtran.tier3_negotiator.agents.healthcare.AppointmentsTool
 import com.app.aisheildme.namtran.tier3_negotiator.agents.healthcare.DoctorsTool
@@ -45,4 +50,16 @@ abstract class AgentToolModule {
 
     @Binds @IntoMap @StringKey(HealthTools.DOCTORS)
     abstract fun doctors(tool: DoctorsTool): AgentTool
+
+    @Binds @IntoMap @StringKey(BankingTools.ACCOUNTS)
+    abstract fun bankAccounts(tool: AccountsTool): AgentTool
+
+    @Binds @IntoMap @StringKey(BankingTools.SPENDING)
+    abstract fun spending(tool: SpendingTool): AgentTool
+
+    @Binds @IntoMap @StringKey(BankingTools.SUBSCRIPTIONS)
+    abstract fun subscriptions(tool: SubscriptionsTool): AgentTool
+
+    @Binds @IntoMap @StringKey(BankingTools.CHARGES)
+    abstract fun charges(tool: ChargesTool): AgentTool
 }

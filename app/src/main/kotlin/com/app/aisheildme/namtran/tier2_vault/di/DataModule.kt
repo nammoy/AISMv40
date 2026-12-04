@@ -8,6 +8,7 @@ import com.app.aisheildme.namtran.tier2_vault.data.local.db.crypto.EncryptedVaul
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.crypto.KeystoreVaultKeyProvider
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.crypto.VaultKeyProvider
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.ClinicalDao
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.CommerceDao
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.CoreDao
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.InsuranceDao
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.ConversationDao
@@ -94,6 +95,9 @@ object DataModule {
 
     @Provides
     fun provideClinicalDao(db: AppDatabase): ClinicalDao = db.clinicalDao()
+
+    @Provides
+    fun provideCommerceDao(db: AppDatabase): CommerceDao = db.commerceDao()
 
     /** The device clock in the user's time zone. Tests pass a fixed clock instead. */
     @Provides

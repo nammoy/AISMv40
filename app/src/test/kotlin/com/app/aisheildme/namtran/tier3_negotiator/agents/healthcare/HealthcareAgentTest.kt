@@ -10,6 +10,7 @@ import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.IndividualUser
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.VaultDomain
 import com.app.aisheildme.namtran.tier2_vault.dev.HealthSampleData
 import com.app.aisheildme.namtran.tier2_vault.gateway.DataCategory
+import com.app.aisheildme.namtran.tier2_vault.gateway.RoomBankingVault
 import com.app.aisheildme.namtran.tier2_vault.gateway.RoomHealthVault
 import com.app.aisheildme.namtran.tier2_vault.gateway.RoomTaskVault
 import com.app.aisheildme.namtran.tier2_vault.gateway.RoomVaultGateway
@@ -18,6 +19,7 @@ import com.app.aisheildme.namtran.tier3_negotiator.UserInput
 import com.app.aisheildme.namtran.tier3_negotiator.memory.TaskContext
 import com.app.aisheildme.namtran.tier3_negotiator.orchestrator.CurrentUser
 import com.app.aisheildme.namtran.tier3_negotiator.agents.GenericAgent
+import com.app.aisheildme.namtran.tier3_negotiator.agents.banking.BankingTools
 import com.app.aisheildme.namtran.tier3_negotiator.config.AgentCatalogValidator
 import com.app.aisheildme.namtran.tier3_negotiator.config.RealSeed
 import com.app.aisheildme.namtran.tier3_negotiator.orchestrator.CatalogHandlerRegistry
@@ -274,7 +276,7 @@ class HealthcareAgentTest {
         assertEquals(AiDecision.APPROVE, audit.ai_decision)
 
         // A question no agent handles still gets the unsupported reply and its own audit row.
-        val other = orchestrator.submit(UserInput("What's my account balance?")).toList().last() as TaskUpdate.Completed
+        val other = orchestrator.submit(UserInput("Where is my order?")).toList().last() as TaskUpdate.Completed
         assertEquals(UnsupportedRequestHandler.REPLY, other.answer)
         assertEquals(2, db.coreDao().aiRequests(userId).size)
     }
@@ -388,8 +390,10 @@ class HealthcareAgentTest {
         }
     }
 
+    /** Every agent's tools, as Hilt binds them in the app. */
     @Test fun the_seed_files_match_the_compiled_tools() {
-        val issues = AgentCatalogValidator(toolImplKeys = tools.keys).validate(RealSeed.catalog)
+        val all = tools.keys + BankingTools.all(RoomBankingVault(db.commerceDao()), clock).keys
+        val issues = AgentCatalogValidator(toolImplKeys = all).validate(RealSeed.catalog)
         assertTrue("Unexpected issues:\n${issues.joinToString("\n")}", issues.isEmpty())
     }
 }

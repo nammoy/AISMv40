@@ -7,6 +7,7 @@ import com.app.aisheildme.namtran.tier2_vault.data.ai.OnDeviceAiStatus
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.AiRequestLogEntity
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.ExecutionLogEntity
 import com.app.aisheildme.namtran.tier2_vault.gateway.ConversationVault
+import com.app.aisheildme.namtran.tier2_vault.dev.BankingSampleData
 import com.app.aisheildme.namtran.tier2_vault.dev.HealthSampleData
 import com.app.aisheildme.namtran.tier2_vault.gateway.VaultGateway
 import com.app.aisheildme.namtran.tier3_negotiator.NegotiatorFacade
@@ -46,6 +47,7 @@ class AgentLabViewModel @Inject constructor(
     private val currentUser: CurrentUser,
     private val ai: OnDeviceAi,
     private val sampleData: HealthSampleData,
+    private val bankingSample: BankingSampleData,
     private val catalogs: AgentCatalogProvider,
     private val schemas: IntentSchemaSource,
     private val conversations: ConversationVault,
@@ -142,16 +144,23 @@ class AgentLabViewModel @Inject constructor(
         }
     }
 
-    /** Adds made-up doctors, appointments, medications and allergies to the signed-in user's vault. */
+    /**
+     * Adds made-up health records (doctors, appointments, medications, allergies) and banking records
+     * (accounts, transactions) to the signed-in user's vault; a set already there is left alone.
+     */
     fun addSampleData() = sampleAction { userId ->
-        val summary = sampleData.add(userId)
-        if (summary == null) "Sample health data is already in your vault." else "Added sample health data: $summary."
+        val added = listOfNotNull(
+            sampleData.add(userId)?.let { "health ($it)" },
+            bankingSample.add(userId)?.let { "banking ($it)" },
+        )
+        if (added.isEmpty()) "Sample data is already in your vault." else "Added sample ${added.joinToString(" and ")}."
     }
 
     /** Removes the made-up records again; real records are untouched. */
     fun removeSampleData() = sampleAction { userId ->
         sampleData.remove(userId)
-        "Removed the sample health data."
+        bankingSample.remove(userId)
+        "Removed the sample health and banking data."
     }
 
     private fun sampleAction(action: suspend (Long) -> String) {
@@ -173,7 +182,8 @@ class AgentLabViewModel @Inject constructor(
 
     private suspend fun refreshSample() {
         val userId = currentUser.userId() ?: return
-        val has = try { sampleData.hasSampleData(userId) } catch (e: Exception) { false }
+        // Both sets, so a vault with only the older health samples still offers Add.
+        val has = try { sampleData.hasSampleData(userId) && bankingSample.hasSampleData(userId) } catch (e: Exception) { false }
         _state.update { it.copy(hasSampleData = has) }
     }
 

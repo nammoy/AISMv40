@@ -223,7 +223,7 @@ private fun CatalogRow(
 
 private const val MAX_ISSUES = 8
 
-/** Made-up health records for trying the Healthcare agent (debug builds only). */
+/** Made-up health and banking records for trying the Healthcare and Banking agents (debug builds only). */
 @Composable
 private fun SampleDataRow(
     hasSample: Boolean?,
@@ -237,8 +237,8 @@ private fun SampleDataRow(
             Tag("DATA", if (hasSample == true) AppColors.Success else Color.Gray)
             Text(
                 when (hasSample) {
-                    true -> "Sample health data is in your vault (fictional doctors, appointments, medications, allergies)."
-                    false -> "No sample data. Add some to try the Healthcare agent."
+                    true -> "Sample data is in your vault (fictional doctors, appointments, medications, allergies, bank accounts and transactions)."
+                    false -> "No sample data (or only part of it). Add it to try the Healthcare and Banking agents."
                     null -> "Checking for sample data…"
                 },
                 style = MaterialTheme.typography.bodySmall,

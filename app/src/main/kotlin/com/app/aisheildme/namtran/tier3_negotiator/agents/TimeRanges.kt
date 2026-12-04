@@ -33,6 +33,10 @@ class TimeRanges(private val clock: Clock) {
     /** From now until [days] days ahead. */
     fun upcoming(days: Long = 365): TimeRange = TimeRange(now(), now().plusDays(days), "coming up")
 
+    /** The last [days] days, today included (whole days). */
+    fun lastDays(days: Long): TimeRange =
+        TimeRange(startOf(today().minusDays(days - 1)), startOf(today().plusDays(1)), "in the last $days days")
+
     /** The range for a `time_range` slot value, or null for a value this version doesn't know. */
     fun forSlot(value: String?): TimeRange? {
         val today = today()

@@ -20,7 +20,7 @@ import com.app.aisheildme.namtran.tier3_negotiator.orchestrator.UnsupportedReque
 import com.app.aisheildme.namtran.tier3_negotiator.policy.PolicyDecision
 import com.app.aisheildme.namtran.tier3_negotiator.router.IntentKey
 import com.app.aisheildme.namtran.tier3_negotiator.router.Route
-import com.app.aisheildme.namtran.tier3_negotiator.router.TestIntents.Banking
+import com.app.aisheildme.namtran.tier3_negotiator.router.TestIntents.Retail
 import com.app.aisheildme.namtran.tier3_negotiator.router.TestIntents.Healthcare
 import com.app.aisheildme.namtran.tier3_negotiator.tools.AgentTool
 import com.app.aisheildme.namtran.tier3_negotiator.tools.ToolCall
@@ -72,7 +72,7 @@ class GenericAgentTest {
         assertEquals("PERSONAL_HEALTH", needs.domain?.name)
         assertEquals(setOf(DataCategory.HEALTH_MEDICATIONS, DataCategory.HEALTH_PROVIDERS), needs.categories)
         assertTrue(agent().needs(route(Healthcare.BOOK_APPOINTMENT)).isEmpty)
-        assertTrue("An intent of another agent reads nothing", agent().needs(route(Banking.ACCOUNT_BALANCE)).isEmpty)
+        assertTrue("An intent of another agent reads nothing", agent().needs(route(Retail.TRACK_ORDER)).isEmpty)
     }
 
     @Test fun slot_inputs_are_filled_from_the_route_and_absent_slots_are_left_out() = runTest {
@@ -184,7 +184,7 @@ class GenericAgentTest {
     }
 
     @Test fun intents_without_a_workflow_and_unknown_routes_are_unsupported() = runTest {
-        assertSame(unsupported, registry().handlerFor(route(Banking.ACCOUNT_BALANCE)))
+        assertSame(unsupported, registry().handlerFor(route(Retail.TRACK_ORDER)))
         assertSame(unsupported, registry().handlerFor(Route(null, Route.UNKNOWN_INTENT, confidence = 0f)))
     }
 
