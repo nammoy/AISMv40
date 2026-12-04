@@ -199,6 +199,16 @@ class BankFileImportTest {
         assertEquals(setOf("Harbor Bank"), db.commerceDao().bankAccounts(userId).map { it.institution }.toSet())
     }
 
+    @Test fun the_banking_screen_lists_one_accounts_transactions_newest_first_for_its_owner_only() = runTest {
+        import(bank)
+        val card = db.commerceDao().bankAccounts(userId).single { it.account_type == BankAccountType.CREDIT_CARD }
+        val rows = db.commerceDao().accountTransactions(userId, card.bank_account_id, limit = 3)
+        assertEquals(listOf("SQ *BLUEWAVE", "SPOTIFY USA", "PAYMENT THANK YOU"), rows.map { it.description })
+        assertTrue(rows.all { it.bank_account_id == card.bank_account_id })
+        val stranger = db.coreDao().insertUser(IndividualUserEntity(first_name = "Eve", last_name = "Other"))
+        assertEquals(emptyList<Any>(), db.commerceDao().accountTransactions(stranger, card.bank_account_id, limit = 10))
+    }
+
     // ---- Possible duplicates (new by ID, but like a transaction already in the vault) ----
 
     private val card get() = bank.accounts[1]

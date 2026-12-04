@@ -321,6 +321,18 @@ interface CommerceDao {
     )
     suspend fun bankTransactions(userId: Long, from: String, to: String): List<BankTransactionRow>
 
+    /** One of the user's accounts: its latest [limit] transactions, newest first (the Banking screen). */
+    @Query(
+        """SELECT t.banking_transaction_id, t.bank_account_id, a.account_name, a.account_type,
+                  t.transaction_date, t.transaction_type, t.description, t.amount, t.merchant_name
+           FROM banking_transaction t
+           JOIN bank_account a ON a.bank_account_id = t.bank_account_id
+           WHERE a.user_id = :userId AND t.bank_account_id = :accountId
+           ORDER BY t.transaction_date DESC, t.banking_transaction_id DESC
+           LIMIT :limit""",
+    )
+    suspend fun accountTransactions(userId: Long, accountId: Long, limit: Int): List<BankTransactionRow>
+
     // ---- Sample banking data (dev only): bank_account.masked_account_number 'SAMPLE-…'. ----
 
     @Query("SELECT COUNT(*) FROM bank_account WHERE user_id = :userId AND masked_account_number LIKE 'SAMPLE-%'")

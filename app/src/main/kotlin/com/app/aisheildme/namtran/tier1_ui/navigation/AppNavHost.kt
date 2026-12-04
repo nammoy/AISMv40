@@ -24,8 +24,7 @@ import com.app.aisheildme.namtran.tier1_ui.feature.auth.splash.SplashScreen
 import com.app.aisheildme.namtran.tier1_ui.feature.auth.vaultpin.CreateVaultPinScreen
 import com.app.aisheildme.namtran.tier1_ui.feature.auth.verifyemail.VerifyEmailScreen
 import com.app.aisheildme.namtran.core.common.DetailHandoff
-import com.app.aisheildme.namtran.core.util.FileOpener
-import com.app.aisheildme.namtran.tier1_ui.feature.banking.BankStatementDetailScreen
+import com.app.aisheildme.namtran.tier1_ui.feature.banking.BankAccountScreen
 import com.app.aisheildme.namtran.tier1_ui.feature.banking.BankingScreen
 import com.app.aisheildme.namtran.tier1_ui.feature.bookkeeper.AddInvoiceScreen
 import com.app.aisheildme.namtran.tier1_ui.feature.checkin.CheckInFormScreen
@@ -55,7 +54,6 @@ import com.app.aisheildme.namtran.tier1_ui.feature.vault.VaultGateViewModel
 @Composable
 fun AppNavHost(
     handoff: DetailHandoff,
-    fileOpener: FileOpener,
     navController: NavHostController = rememberNavController(),
     appViewModel: AppViewModel = hiltViewModel(),
 ) {
@@ -174,14 +172,13 @@ fun AppNavHost(
                 onSeeAllFolders = { navController.navigate(FoldersRoute()) },
                 onNotifications = { navController.navigate(NotificationRoute) },
                 onIndustry = { industry ->
-                    navController.navigate(
-                        when (industry) {
-                            Industry.Retail -> RetailRoute
-                            Industry.Banking -> BankingRoute
-                            Industry.Healthcare -> HealthcareRoute
-                            Industry.Insurance -> InsuranceRoute
-                        },
-                    )
+                    when (industry) {
+                        Industry.Retail -> navController.navigate(RetailRoute)
+                        // Banking lists the vault's accounts, so it opens after the vault PIN or biometrics.
+                        Industry.Banking -> vaultViewModel.requestUnlock { navController.navigate(BankingRoute) }
+                        Industry.Healthcare -> navController.navigate(HealthcareRoute)
+                        Industry.Insurance -> navController.navigate(InsuranceRoute)
+                    }
                 },
                 onAddFolder = { navController.navigate(FoldersRoute(openCreate = true)) },
                 onEditProfile = { navController.navigate(EditProfileRoute) },
@@ -317,16 +314,20 @@ fun AppNavHost(
             )
         }
 
+        // Opened from the dashboard after the vault PIN or biometrics; the gate here covers an unlock
+        // that expired while the screen was open.
         composable<BankingRoute> {
             val vaultViewModel: VaultGateViewModel = hiltViewModel()
             val vaultState by vaultViewModel.state.collectAsStateWithLifecycle()
             BankingScreen(
                 onBack = navController::popBackStack,
-                onOpenStatement = { statement ->
-                    handoff.put(DetailHandoff.BANK_STATEMENT, statement)
-                    navController.navigate(BankStatementDetailRoute)
+                onOpenAccount = { account ->
+                    vaultViewModel.requestUnlock {
+                        navController.navigate(
+                            BankAccountRoute(account.bank_account_id, account.account_name ?: "Account"),
+                        )
+                    }
                 },
-                // Importing writes accounts into the vault, so it opens after the vault PIN or biometrics.
                 onImportFile = { vaultViewModel.requestUnlock { navController.navigate(BankImportRoute) } },
             )
             VaultGateDialog(
@@ -346,12 +347,8 @@ fun AppNavHost(
             )
         }
 
-        composable<BankStatementDetailRoute> {
-            BankStatementDetailScreen(
-                statement = handoff.get(DetailHandoff.BANK_STATEMENT),
-                fileOpener = fileOpener,
-                onBack = navController::popBackStack,
-            )
+        composable<BankAccountRoute> {
+            BankAccountScreen(onBack = navController::popBackStack)
         }
 
         composable<InsuranceRoute> {

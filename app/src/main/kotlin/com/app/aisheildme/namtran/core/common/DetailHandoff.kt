@@ -21,7 +21,6 @@ class DetailHandoff @Inject constructor() {
 
     companion object {
         const val RETAIL_ORDER = "retail_order"
-        const val BANK_STATEMENT = "bank_statement"
         const val APPOINTMENT = "appointment"
         const val SHARE_DOCUMENT = "share_document"
         const val CHECK_IN_FORM = "check_in_form"

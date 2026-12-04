@@ -82,8 +82,9 @@ data object RetailDetailRoute : Destination
 @Serializable
 data object BankingRoute : Destination
 
+/** Banking → one vault account's transactions. [title] is e.g. "Checking ****6789". */
 @Serializable
-data object BankStatementDetailRoute : Destination
+data class BankAccountRoute(val accountId: Long, val title: String) : Destination
 
 @Serializable
 data object InsuranceRoute : Destination

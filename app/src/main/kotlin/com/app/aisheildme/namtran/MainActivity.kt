@@ -13,7 +13,6 @@ import androidx.fragment.app.FragmentActivity
 import com.app.aisheildme.namtran.tier1_ui.designsystem.AiShieldMeTheme
 import com.app.aisheildme.namtran.tier1_ui.navigation.AppNavHost
 import com.app.aisheildme.namtran.core.common.DetailHandoff
-import com.app.aisheildme.namtran.core.util.FileOpener
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -21,8 +20,6 @@ import javax.inject.Inject
 class MainActivity : FragmentActivity() {
 
     @Inject lateinit var detailHandoff: DetailHandoff
-
-    @Inject lateinit var fileOpener: FileOpener
 
     private val requestNotifications =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) {  }
@@ -41,7 +38,7 @@ class MainActivity : FragmentActivity() {
 
         setContent {
             AiShieldMeTheme {
-                AppNavHost(handoff = detailHandoff, fileOpener = fileOpener)
+                AppNavHost(handoff = detailHandoff)
             }
         }
     }
