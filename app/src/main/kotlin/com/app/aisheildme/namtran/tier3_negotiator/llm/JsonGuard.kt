@@ -37,6 +37,8 @@ object JsonGuard {
         "today", "tomorrow", "yesterday", "this_week", "next_week", "last_week",
         "this_month", "next_month", "last_month",
     )
+    /** A specific day or month (router.CalendarDates). */
+    private val CALENDAR = Regex("""date:(\d{4}-)?\d{2}-\d{2}|month:(\d{4}-)?\d{2}""")
     private val SURNAME = Regex("""[A-Za-z][A-Za-z'\-]{0,39}""")
 
     /**
@@ -121,7 +123,7 @@ object JsonGuard {
     }
 
     private fun isValidSlot(slot: Slot, value: String): Boolean = when (slot) {
-        Slot.TIME_RANGE -> value.lowercase().replace(' ', '_') in TIME_RANGES
+        Slot.TIME_RANGE -> value.lowercase().replace(' ', '_').let { it in TIME_RANGES || CALENDAR.matches(it) }
         Slot.DOCTOR_NAME -> SURNAME.matches(value.removePrefix("Dr. ").removePrefix("Dr ").trim())
     }
 

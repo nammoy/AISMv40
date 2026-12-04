@@ -52,11 +52,23 @@ class HybridRouter @Inject constructor(
                 // Nano found nothing but the rules had a (tied) guess: keep the guess, flagged as unsure.
                 ruled.copy(source = RouteSource.RULES_FALLBACK, note = "Gemini Nano found no intent; kept the rules' guess")
             else ->
-                nanoRoute.copy(source = RouteSource.NANO, note = "Gemini Nano, ${outcome.millis} ms")
+                nanoRoute.withDatesFrom(text, schema).copy(source = RouteSource.NANO, note = "Gemini Nano, ${outcome.millis} ms")
         }
         // Only cache real model answers; a failure (e.g. model still downloading) should be retried next time.
         if (nanoRoute != null) cacheLock.withLock { if (cacheSchema === schema) cache[key] = chosen }
         return chosen
+    }
+
+    /**
+     * The model only knows the relative periods (today, last_month, ...): a specific date or month
+     * in the text, read by the rules' extractor, fills or replaces its time_range.
+     */
+    private fun Route.withDatesFrom(text: String, schema: IntentSchema): Route {
+        val spec = schema.find(industry, intent) ?: return this
+        if (Slot.TIME_RANGE !in spec.slots) return this
+        val found = SlotExtractor.extract(text, Normalized.of(text), setOf(Slot.TIME_RANGE))[Slot.TIME_RANGE.key] ?: return this
+        val specific = found.startsWith("date:") || found.startsWith("month:")
+        return if (specific || Slot.TIME_RANGE.key !in slots) copy(slots = slots + (Slot.TIME_RANGE.key to found)) else this
     }
 
     companion object {

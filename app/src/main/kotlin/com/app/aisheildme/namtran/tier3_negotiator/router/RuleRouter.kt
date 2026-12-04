@@ -1,6 +1,7 @@
 package com.app.aisheildme.namtran.tier3_negotiator.router
 
 import com.app.aisheildme.namtran.tier3_negotiator.config.TermRule
+import java.time.LocalDate
 import javax.inject.Inject
 
 /**
@@ -107,10 +108,70 @@ internal object SlotExtractor {
 
     fun extract(original: String, text: Normalized, wanted: Set<Slot>): Map<String, String> = buildMap {
         if (Slot.TIME_RANGE in wanted) {
-            TIME_RANGES.firstOrNull { text.has(it.first) }?.let { put(Slot.TIME_RANGE.key, it.second) }
+            (TIME_RANGES.firstOrNull { text.has(it.first) }?.second ?: CalendarDates.find(original, text))
+                ?.let { put(Slot.TIME_RANGE.key, it) }
         }
         if (Slot.DOCTOR_NAME in wanted) {
             DOCTOR_NAME.find(original)?.groupValues?.get(1)?.let { put(Slot.DOCTOR_NAME.key, it) }
         }
+    }
+}
+
+/**
+ * A specific day or month in the user's words, as a time_range value that TimeRanges resolves:
+ * "date:2026-11-30", or "date:11-30" when no year is given (the nearest Nov 30, before or after
+ * today); "month:2025-10", or "month:10" (the nearest October). Understood: "November 30",
+ * "Nov 30th", "30th of November", "11/30", "11/30/2026", "2026-11-30", "in November",
+ * "October 2025". "May" on its own is a month only after in / for / during / of / since.
+ */
+internal object CalendarDates {
+
+    private val MONTHS = mapOf(
+        "january" to 1, "jan" to 1, "february" to 2, "feb" to 2, "march" to 3, "mar" to 3,
+        "april" to 4, "apr" to 4, "may" to 5, "june" to 6, "jun" to 6, "july" to 7, "jul" to 7,
+        "august" to 8, "aug" to 8, "september" to 9, "sept" to 9, "sep" to 9, "october" to 10, "oct" to 10,
+        "november" to 11, "nov" to 11, "december" to 12, "dec" to 12,
+    )
+    private val ISO = Regex("""\b(\d{4})-(\d{1,2})-(\d{1,2})\b""")
+    private val US = Regex("""(?<![\d/])(\d{1,2})/(\d{1,2})(?:/(\d{4}|\d{2}))?(?![\d/])""")
+    private val DAY = Regex("""(\d{1,2})(?:st|nd|rd|th)?""")
+    private val YEAR = Regex("""(?:19|20)\d{2}""")
+    private val MONTH_LEAD_INS = setOf("in", "for", "during", "of", "since")
+
+    fun find(original: String, text: Normalized): String? {
+        ISO.find(original)?.let { m ->
+            date(m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3].toInt())?.let { return it }
+        }
+        US.find(original)?.let { m ->
+            val y = m.groupValues[3].takeIf { it.isNotEmpty() }?.let { if (it.length == 2) 2000 + it.toInt() else it.toInt() }
+            date(y, m.groupValues[1].toInt(), m.groupValues[2].toInt())?.let { return it }
+        }
+        val words = text.words
+        for ((i, word) in words.withIndex()) {
+            val month = MONTHS[word] ?: continue
+            val next = words.getOrNull(i + 1)
+            val prev = words.getOrNull(i - 1)
+            fun year(w: String?) = w?.takeIf { YEAR.matches(it) }?.toInt()
+            // "November 30", "Nov 30th 2025"
+            next?.let { DAY.matchEntire(it) }?.let { d ->
+                date(year(words.getOrNull(i + 2)), month, d.groupValues[1].toInt())?.let { return it }
+            }
+            // "30th of November", "30 November"
+            (if (prev == "of") words.getOrNull(i - 2) else prev)?.let { DAY.matchEntire(it) }?.let { d ->
+                date(year(next), month, d.groupValues[1].toInt())?.let { return it }
+            }
+            // "in November", "October 2025"
+            if (word == "may" && prev !in MONTH_LEAD_INS) continue
+            val y = year(next)
+            return if (y != null) "month:%04d-%02d".format(y, month) else "month:%02d".format(month)
+        }
+        return null
+    }
+
+    private fun date(year: Int?, month: Int, day: Int): String? {
+        if (month !in 1..12 || day !in 1..31) return null
+        // No year: the day must exist in some year (a leap year allows Feb 29).
+        if (year == null) return runCatching { LocalDate.of(2024, month, day) }.getOrNull()?.let { "date:%02d-%02d".format(month, day) }
+        return runCatching { LocalDate.of(year, month, day) }.getOrNull()?.let { "date:$it" }
     }
 }
