@@ -58,8 +58,12 @@ class BankFileImportTest {
 
     @After fun tearDown() = db.close()
 
-    private suspend fun import(draft: BankImportDraft, keep: Set<String> = draft.accountKeys.toSet(), bankName: String = draft.institution!!) =
-        BankFileImporter(db).import(userId, draft, keep, bankName)
+    private suspend fun import(
+        draft: BankImportDraft,
+        keep: Set<String> = draft.accountKeys.toSet(),
+        bankName: String = draft.institution!!,
+        skip: Set<TransactionKey> = emptySet(),
+    ) = BankFileImporter(db).import(userId, draft, keep, bankName, skip)
 
     // ---- Reading ----
 
@@ -193,6 +197,83 @@ class BankFileImportTest {
     @Test fun a_name_typed_on_the_review_screen_is_used_for_the_bank() = runTest {
         import(bank, bankName = "  Harbor Bank  ")
         assertEquals(setOf("Harbor Bank"), db.commerceDao().bankAccounts(userId).map { it.institution }.toSet())
+    }
+
+    // ---- Possible duplicates (new by ID, but like a transaction already in the vault) ----
+
+    private val card get() = bank.accounts[1]
+
+    /** The card account with only [transactions] and no balance. */
+    private fun cardFile(vararg transactions: ImportedBankTransaction) =
+        bank.copy(accounts = listOf(card.copy(transactions = transactions.toList(), balance = null, balanceAsOf = null)))
+
+    private fun charge(id: String, date: String, name: String, amount: Double) =
+        ImportedBankTransaction(id, date, BankTransactionType.DEBIT, name, amount, name)
+
+    private suspend fun duplicates(draft: BankImportDraft) = BankFileImporter(db).possibleDuplicates(userId, draft)
+
+    @Test fun nothing_is_flagged_before_the_first_import_or_when_the_same_file_comes_again() = runTest {
+        assertEquals(emptyList<PossibleDuplicate>(), duplicates(bank))
+        import(bank)
+        assertEquals(emptyList<PossibleDuplicate>(), duplicates(bank))
+    }
+
+    @Test fun a_bank_that_reissues_its_ids_has_every_transaction_flagged_and_skipping_them_keeps_the_balance() = runTest {
+        import(bank)
+        val checking = bank.accounts[0]
+        val reissued = bank.copy(accounts = listOf(checking.copy(transactions = checking.transactions.map { it.copy(externalId = "NEW-" + it.externalId) })))
+
+        val flagged = duplicates(reissued)
+        assertEquals(6, flagged.size)
+        assertEquals(checking.transactions.map { it.date }.sorted(), flagged.map { it.existingDate }.sorted())
+
+        val result = import(reissued, skip = flagged.mapTo(HashSet()) { it.key })
+        assertEquals(0, result.transactions)
+        assertEquals(6, result.skippedAsDuplicates)
+        assertEquals(5081.21, db.commerceDao().bankAccounts(userId).first().balance, 0.001)
+    }
+
+    @Test fun a_posted_charge_with_a_new_id_a_few_days_later_is_flagged() = runTest {
+        import(bank) // SQ *BLUEWAVE -29.99 on 2026-11-30
+        val posted = charge("CC-POSTED-1", "2026-12-02", "SQ *BLUEWAVE COFFEE ROASTERS", -29.99)
+        val flagged = duplicates(cardFile(posted)).single()
+        assertEquals(TransactionKey(card.key, "CC-POSTED-1"), flagged.key)
+        assertEquals("2026-11-30" to "SQ *BLUEWAVE", flagged.existingDate to flagged.existingDescription)
+    }
+
+    @Test fun a_different_amount_payee_or_a_date_too_far_away_is_not_flagged() = runTest {
+        import(bank)
+        val file = cardFile(
+            charge("X1", "2026-11-30", "SQ *BLUEWAVE", -30.00),       // other amount
+            charge("X2", "2026-11-30", "SHELL OIL 5551", -29.99),     // other payee
+            charge("X3", "2026-12-04", "SQ *BLUEWAVE", -29.99),       // 4 days later
+        )
+        assertEquals(emptyList<PossibleDuplicate>(), duplicates(file))
+    }
+
+    @Test fun two_identical_charges_against_one_in_the_vault_flag_only_one() = runTest {
+        import(bank) // one NETFLIX.COM -15.49 on 2026-11-13
+        val file = cardFile(
+            charge("N1", "2026-11-13", "Netflix.com 866-579-7172 CA", -15.49),
+            charge("N2", "2026-11-13", "Netflix.com 866-579-7172 CA", -15.49),
+        )
+        assertEquals(1, duplicates(file).size)
+    }
+
+    @Test fun a_flagged_transaction_the_user_ticks_is_saved() = runTest {
+        import(bank)
+        val file = cardFile(charge("CC-POSTED-1", "2026-12-01", "SQ *BLUEWAVE", -29.99))
+        assertEquals(1, duplicates(file).size)
+        val result = import(file, skip = emptySet())
+        assertEquals(1, result.transactions)
+        assertEquals(0, result.skippedAsDuplicates)
+    }
+
+    @Test fun payees_match_on_a_shared_word_or_the_same_start() {
+        assertTrue(DuplicateMatcher.similarPayee("NETFLIX.COM", "NETFLIX.COM", null, "Netflix.com 866-579-7172 CA"))
+        assertTrue(DuplicateMatcher.similarPayee("GREENBASKET", "GREENBASKET", "GREEN BASKET MARKT", "GREEN BASKET MARKT"))
+        assertTrue("No usable name: amount and date decide", DuplicateMatcher.similarPayee(null, "POS DEBIT", null, "Coffee"))
+        assertFalse("Bank boilerplate words don't count", DuplicateMatcher.similarPayee(null, "POS DEBIT SHELL", null, "POS DEBIT EXXON"))
     }
 
     // ---- The Banking agent answers from the import ----

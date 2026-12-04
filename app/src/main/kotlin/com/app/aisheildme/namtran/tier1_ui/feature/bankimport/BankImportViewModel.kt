@@ -7,6 +7,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.app.aisheildme.namtran.tier2_vault.bankimport.BankFileImporter
 import com.app.aisheildme.namtran.tier2_vault.bankimport.BankImportDraft
+import com.app.aisheildme.namtran.tier2_vault.bankimport.PossibleDuplicate
+import com.app.aisheildme.namtran.tier2_vault.bankimport.TransactionKey
 import com.app.aisheildme.namtran.tier2_vault.data.repository.VaultUserRepository
 import com.app.aisheildme.namtran.tier4_vendor.ofx.BankFileException
 import com.app.aisheildme.namtran.tier4_vendor.ofx.OfxFileReader
@@ -37,7 +39,18 @@ class BankImportViewModel @Inject constructor(
     sealed interface Step {
         data object Choose : Step
         data object Reading : Step
-        data class Review(val fileName: String, val draft: BankImportDraft, val keep: Set<String>, val bankName: String) : Step
+        data class Review(
+            val fileName: String,
+            val draft: BankImportDraft,
+            val keep: Set<String>,
+            val bankName: String,
+            /** New by ID but like a transaction already in the vault; saved only if ticked ([confirmed]). */
+            val duplicates: List<PossibleDuplicate> = emptyList(),
+            val confirmed: Set<TransactionKey> = emptySet(),
+        ) : Step {
+            /** The possible duplicates of the accounts being saved. */
+            val shownDuplicates: List<PossibleDuplicate> get() = duplicates.filter { it.key.accountKey in keep }
+        }
         data object Saving : Step
         data class Done(val result: BankFileImporter.Result, val bankName: String) : Step
         data class Problem(val message: String) : Step
@@ -53,7 +66,8 @@ class BankImportViewModel @Inject constructor(
             _step.value = try {
                 val (name, bytes) = withContext(Dispatchers.IO) { readBytes(uri) }
                 val draft = withContext(Dispatchers.Default) { OfxFileReader().read(bytes, name) }
-                Step.Review(name, draft, keep = draft.accountKeys.toSet(), bankName = draft.institution.orEmpty())
+                val duplicates = users.currentUserId()?.let { importer.possibleDuplicates(it, draft) }.orEmpty()
+                Step.Review(name, draft, keep = draft.accountKeys.toSet(), bankName = draft.institution.orEmpty(), duplicates = duplicates)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: BankFileException) {
@@ -68,6 +82,11 @@ class BankImportViewModel @Inject constructor(
         if (s is Step.Review) s.copy(keep = if (key in s.keep) s.keep - key else s.keep + key) else s
     }
 
+    /** Ticks or unticks "save it anyway" on a possible duplicate. */
+    fun toggleDuplicate(key: TransactionKey) = _step.update { s ->
+        if (s is Step.Review) s.copy(confirmed = if (key in s.confirmed) s.confirmed - key else s.confirmed + key) else s
+    }
+
     fun onBankNameChange(name: String) = _step.update { s -> if (s is Step.Review) s.copy(bankName = name.take(80)) else s }
 
     fun save() {
@@ -77,7 +96,8 @@ class BankImportViewModel @Inject constructor(
         viewModelScope.launch {
             _step.value = try {
                 val userId = users.currentUserId() ?: throw IllegalStateException("Please sign in first.")
-                Step.Done(importer.import(userId, review.draft, review.keep, review.bankName.trim()), review.bankName.trim())
+                val skip = review.duplicates.mapTo(HashSet()) { it.key } - review.confirmed
+                Step.Done(importer.import(userId, review.draft, review.keep, review.bankName.trim(), skip), review.bankName.trim())
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

@@ -48,6 +48,7 @@ import com.app.aisheildme.namtran.tier1_ui.designsystem.AppColors
 import com.app.aisheildme.namtran.tier1_ui.designsystem.component.SimpleAppBar
 import com.app.aisheildme.namtran.tier1_ui.feature.bankimport.BankImportViewModel.Step
 import com.app.aisheildme.namtran.tier2_vault.bankimport.ImportedBankAccount
+import com.app.aisheildme.namtran.tier2_vault.bankimport.TransactionKey
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankAccountType
 import java.text.NumberFormat
 import java.util.Currency
@@ -91,7 +92,7 @@ fun BankImportScreen(
                 Step.Choose -> ChooseFile(onChoose = choose)
                 Step.Reading -> Busy("Reading the file on this phone…")
                 Step.Saving -> Busy("Saving to your encrypted vault…")
-                is Step.Review -> Review(s, onToggle = viewModel::toggle, onBankName = viewModel::onBankNameChange)
+                is Step.Review -> Review(s, onToggle = viewModel::toggle, onToggleDuplicate = viewModel::toggleDuplicate, onBankName = viewModel::onBankNameChange)
                 is Step.Done -> Done(s, onAskAgent = onAskAgent, onAnother = viewModel::startOver, onClose = onBack)
                 is Step.Problem -> Problem(s.message, onChoose = { viewModel.startOver(); choose() })
             }
@@ -141,7 +142,12 @@ private fun Busy(text: String) {
 }
 
 @Composable
-private fun Review(review: Step.Review, onToggle: (String) -> Unit, onBankName: (String) -> Unit) {
+private fun Review(
+    review: Step.Review,
+    onToggle: (String) -> Unit,
+    onToggleDuplicate: (TransactionKey) -> Unit,
+    onBankName: (String) -> Unit,
+) {
     val d = review.draft
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -188,7 +194,48 @@ private fun Review(review: Step.Review, onToggle: (String) -> Unit, onBankName: 
                 }
             }
         }
+        val duplicates = review.shownDuplicates
+        if (duplicates.isNotEmpty()) {
+            item {
+                Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Possible duplicates (${duplicates.size})", style = MaterialTheme.typography.titleSmall, color = AppColors.BrandText)
+                    Text(
+                        "These have a new bank ID but look like transactions already in your vault. They won't be saved unless you tick them.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.Gray,
+                    )
+                }
+            }
+            items(duplicates, key = { "dup:${it.key.accountKey}:${it.key.externalId}" }) { dup ->
+                val currency = d.accounts.firstOrNull { it.key == dup.key.accountKey }?.currency ?: "USD"
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(AppColors.LightSurface)
+                        .clickable { onToggleDuplicate(dup.key) }.padding(end = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(checked = dup.key in review.confirmed, onCheckedChange = { onToggleDuplicate(dup.key) })
+                    Column(Modifier.weight(1f).padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            "${dup.incoming.date} · ${dup.incoming.description} · ${money(dup.incoming.amount, currency)}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = AppColors.BrandText,
+                        )
+                        Text(
+                            "Already in vault: ${dup.existingDate} · ${dup.existingDescription}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.Gray,
+                        )
+                    }
+                }
+            }
+        }
     }
+}
+
+private fun money(amount: Double, currency: String): String {
+    val format = NumberFormat.getCurrencyInstance(Locale.US)
+    runCatching { format.currency = Currency.getInstance(currency) }
+    return format.format(amount)
 }
 
 private fun summary(a: ImportedBankAccount): String {
@@ -221,6 +268,10 @@ private fun Done(done: Step.Done, onAskAgent: () -> Unit, onAnother: () -> Unit,
         Text("${done.bankName}: " + r.toString().replaceFirstChar { it.uppercase() } + ".", style = MaterialTheme.typography.bodyMedium, color = AppColors.BrandText)
         if (r.alreadyInVault > 0) {
             Text("${r.alreadyInVault} were already in your vault and weren't added again.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+        }
+        if (r.skippedAsDuplicates > 0) {
+            val n = r.skippedAsDuplicates
+            Text("${if (n == 1) "1 possible duplicate was" else "$n possible duplicates were"} left out.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
         }
         if (r.balancesMatched > 0) {
             Text("Balances now match the bank's figures in the file.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)

@@ -363,6 +363,18 @@ interface CommerceDao {
            WHERE bank_account_id = :accountId AND (external_transaction_id IS NULL OR external_transaction_id != :excludeId)""",
     )
     suspend fun lastTransactionDate(accountId: Long, excludeId: String): String?
+
+    /** The user's accounts with this "****1234", at any bank (the possible-duplicate check). */
+    @Query("SELECT bank_account_id FROM bank_account WHERE user_id = :userId AND masked_account_number = :maskedNumber")
+    suspend fun bankAccountIdsByNumber(userId: Long, maskedNumber: String): List<Long>
+
+    /** Transactions of [accountIds] dated [fromDate]..[toDate], leaving out the one with [excludeId]. */
+    @Query(
+        """SELECT * FROM banking_transaction
+           WHERE bank_account_id IN (:accountIds) AND transaction_date BETWEEN :fromDate AND :toDate
+             AND (external_transaction_id IS NULL OR external_transaction_id != :excludeId)""",
+    )
+    suspend fun transactionsBetween(accountIds: List<Long>, fromDate: String, toDate: String, excludeId: String): List<BankingTransactionEntity>
 }
 
 /** One bank account for answers: no account number. [balance] is the sum of its signed amounts. */

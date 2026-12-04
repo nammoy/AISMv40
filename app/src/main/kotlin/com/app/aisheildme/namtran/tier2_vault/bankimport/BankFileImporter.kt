@@ -15,7 +15,9 @@ import kotlin.math.abs
  * Saves the accounts of a [BankImportDraft] the user kept into the vault, in one transaction (all
  * or nothing). Safe to repeat and to overlap: an account is found again by bank + "****1234", and a
  * transaction by the bank's ID for it (banking_transaction.external_transaction_id), so a file that
- * was imported before, or that covers some of the same days, adds only what is new.
+ * was imported before, or that covers some of the same days, adds only what is new. Transactions
+ * that look the same but carry a different ID are found before saving by [possibleDuplicates], and
+ * the user decides.
  *
  * The vault's balance is the sum of an account's transactions, but a download covers only the last
  * weeks or months. So each account keeps one adjustment row ([BALANCE_ADJUSTMENT], a TRANSFER dated
@@ -34,6 +36,8 @@ class BankFileImporter @Inject constructor(
         val alreadyInVault: Int = 0,
         /** Accounts whose balance now matches the bank's figure in the file. */
         val balancesMatched: Int = 0,
+        /** Possible duplicates the user left unticked, so not saved. */
+        val skippedAsDuplicates: Int = 0,
     ) {
         override fun toString(): String {
             val accounts = listOfNotNull(
@@ -46,8 +50,44 @@ class BankFileImporter @Inject constructor(
         private fun plural(n: Int, noun: String) = if (n == 1) "1 $noun" else "$n ${noun}s"
     }
 
-    /** Saves the accounts in [keep] under the bank named [institution]. */
-    suspend fun import(userId: Long, draft: BankImportDraft, keep: Set<String>, institution: String): Result = db.withTransaction {
+    /**
+     * Transactions in [draft] that are new by their ID but look like ones already in the vault (see
+     * [DuplicateMatcher]), for the review screen. An account is matched by its "****1234" at any
+     * bank, since the bank's name can still be changed on that screen. Saves nothing.
+     */
+    suspend fun possibleDuplicates(userId: Long, draft: BankImportDraft): List<PossibleDuplicate> {
+        val commerce = db.commerceDao()
+        return draft.accounts.flatMap { account ->
+            val accountIds = commerce.bankAccountIdsByNumber(userId, account.maskedNumber)
+            if (accountIds.isEmpty()) return@flatMap emptyList()
+            val known = accountIds.flatMapTo(HashSet()) { commerce.externalTransactionIds(it) }
+            val fresh = account.transactions.filter { it.externalId !in known }
+            val dates = fresh.mapNotNull { runCatching { LocalDate.parse(it.date) }.getOrNull() }
+            if (dates.isEmpty()) return@flatMap emptyList()
+            val existing = commerce.transactionsBetween(
+                accountIds,
+                dates.min().minusDays(DuplicateMatcher.MAX_DAYS).toString(),
+                dates.max().plusDays(DuplicateMatcher.MAX_DAYS).toString(),
+                BALANCE_ADJUSTMENT,
+            )
+            val fileIds = account.transactions.mapTo(HashSet()) { it.externalId }
+            DuplicateMatcher.match(fileIds, fresh, existing).map { (t, e) ->
+                PossibleDuplicate(TransactionKey(account.key, t.externalId), t, e.transaction_date, e.description, e.amount)
+            }
+        }.sortedWith(compareBy({ it.key.accountKey }, { it.incoming.date }))
+    }
+
+    /**
+     * Saves the accounts in [keep] under the bank named [institution], leaving out the transactions
+     * in [skip] (possible duplicates the user didn't confirm).
+     */
+    suspend fun import(
+        userId: Long,
+        draft: BankImportDraft,
+        keep: Set<String>,
+        institution: String,
+        skip: Set<TransactionKey> = emptySet(),
+    ): Result = db.withTransaction {
         val commerce = db.commerceDao()
         val bankName = institution.trim().ifEmpty { draft.institution ?: UNKNOWN_BANK }
         val bankId = db.coreDao().organizationId(bankName, OrganizationType.BANK)
@@ -69,7 +109,9 @@ class BankFileImporter @Inject constructor(
             val known = commerce.externalTransactionIds(accountId).toHashSet()
             var addedSum = 0.0
             for (t in account.transactions) {
-                if (!known.add(t.externalId)) { result = result.copy(alreadyInVault = result.alreadyInVault + 1); continue }
+                if (t.externalId in known) { result = result.copy(alreadyInVault = result.alreadyInVault + 1); continue }
+                if (TransactionKey(account.key, t.externalId) in skip) { result = result.copy(skippedAsDuplicates = result.skippedAsDuplicates + 1); continue }
+                known += t.externalId
                 commerce.insertBankTransaction(
                     BankingTransactionEntity(
                         bank_account_id = accountId, transaction_date = t.date, transaction_type = t.type,
