@@ -387,7 +387,28 @@ interface CommerceDao {
              AND (external_transaction_id IS NULL OR external_transaction_id != :excludeId)""",
     )
     suspend fun transactionsBetween(accountIds: List<Long>, fromDate: String, toDate: String, excludeId: String): List<BankingTransactionEntity>
+
+    /** The user's open accounts a file can be added to (a CSV doesn't name its account); not the sample ones. */
+    @Query(
+        """SELECT a.bank_account_id, a.account_type, a.account_name, o.organization_name AS institution,
+                  a.masked_account_number, a.currency_code
+           FROM bank_account a
+           JOIN organization o ON o.organization_id = a.organization_id
+           WHERE a.user_id = :userId AND a.closed_date IS NULL AND a.masked_account_number NOT LIKE 'SAMPLE-%'
+           ORDER BY o.organization_name, a.account_name""",
+    )
+    suspend fun importTargets(userId: Long): List<ImportTargetRow>
 }
+
+/** An account a bank file can be added to, for the import screen (which shows "****1234"). */
+data class ImportTargetRow(
+    val bank_account_id: Long,
+    val account_type: BankAccountType,
+    val account_name: String?,
+    val institution: String,
+    val masked_account_number: String,
+    val currency_code: String,
+)
 
 /** One bank account for answers: no account number. [balance] is the sum of its signed amounts. */
 data class BankAccountRow(

@@ -1,0 +1,57 @@
+package com.app.aisheildme.namtran.tier2_vault.bankimport
+
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankTransactionType
+import java.security.MessageDigest
+
+/** Rules every bank file reader shares (OFX, CSV), so the same transaction gets the same type and ID. */
+object BankTransactionRules {
+
+    /**
+     * The vault's type for a transaction. Banks often send a card payment or a transfer between one's
+     * own accounts as a plain debit/credit, so the description decides those first: they are not
+     * spending, and the Banking agent leaves them out of spending answers. [bankType] is the file's own
+     * type word (OFX TRNTYPE, or a CSV "Type" column), when it has one.
+     */
+    fun type(bankType: String?, description: String, amount: Double): BankTransactionType {
+        val d = description.lowercase()
+        if (TRANSFER_WORDS.any { it in d }) return BankTransactionType.TRANSFER
+        if (CARD_PAYMENT_WORDS.any { it in d }) return BankTransactionType.PAYMENT
+        return when (bankType?.trim()?.uppercase()?.replace(' ', '_')) {
+            "INT", "DIV", "INTEREST", "DIVIDEND" -> BankTransactionType.INTEREST
+            "FEE", "SRVCHG", "FEE_TRANSACTION" -> BankTransactionType.FEE
+            "XFER", "TRANSFER", "ACCT_XFER" -> BankTransactionType.TRANSFER
+            "PAYMENT" -> if (amount > 0) BankTransactionType.PAYMENT else BankTransactionType.DEBIT
+            "CREDIT", "DEP", "DEPOSIT", "DIRECTDEP", "ACH_CREDIT" -> BankTransactionType.CREDIT
+            "DEBIT", "POS", "ATM", "CHECK", "CASH", "DIRECTDEBIT", "REPEATPMT", "SALE", "DEBIT_CARD", "ACH_DEBIT" ->
+                BankTransactionType.DEBIT
+            else -> if (amount < 0) BankTransactionType.DEBIT else BankTransactionType.CREDIT
+        }
+    }
+
+    /** Collapses runs of white space. */
+    fun clean(s: String): String = s.replace(Regex("\\s+"), " ").trim()
+
+    /** A short stable hash, for transaction IDs made from a transaction's contents. */
+    fun hash(s: String): String =
+        MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).take(12).joinToString("") { "%02x".format(it) }
+
+    /**
+     * Makes IDs for transactions whose file gives none, from their contents, numbered so two identical
+     * charges on one day both stay ("…", "…#2"). The same file read again gives the same IDs, so a
+     * repeated or overlapping import adds only what is new. One per account.
+     */
+    class MadeIds(private val prefix: String) {
+        private val seen = mutableMapOf<String, Int>()
+        fun next(contents: String): String {
+            val base = prefix + hash(contents)
+            val n = seen.merge(base, 1, Int::plus)!!
+            return if (n == 1) base else "$base#$n"
+        }
+    }
+
+    private val TRANSFER_WORDS = listOf("transfer to", "transfer from", "online transfer", "xfer to", "xfer from")
+    private val CARD_PAYMENT_WORDS = listOf(
+        "payment to chase card", "credit card payment", "card payment", "crcardpmt", "epayment",
+        "payment thank you", "payment - thank you", "payment, thank you", "payment received", "autopay payment",
+    )
+}

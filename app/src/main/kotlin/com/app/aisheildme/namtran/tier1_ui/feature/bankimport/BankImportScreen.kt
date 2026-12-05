@@ -64,12 +64,36 @@ fun BankImportScreen(
     val step by viewModel.step.collectAsStateWithLifecycle()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { viewModel.onFileChosen(it) }
     // Banks label these files inconsistently, so any file can be picked; the reader checks the content.
-    val choose = { picker.launch(arrayOf("application/x-ofx", "application/vnd.intu.qfx", "application/x-qfx", "application/octet-stream", "text/plain", "*/*")) }
+    val choose = {
+        picker.launch(
+            arrayOf(
+                "application/x-ofx", "application/vnd.intu.qfx", "application/x-qfx", "text/csv", "text/comma-separated-values",
+                "application/csv", "application/octet-stream", "text/plain", "*/*",
+            ),
+        )
+    }
 
     Scaffold(
         topBar = { SimpleAppBar(title = "Import bank file", onBack = onBack) },
         containerColor = AppColors.LightBackground,
         bottomBar = {
+            (step as? Step.Columns)?.let { c ->
+                Box(Modifier.fillMaxWidth().background(AppColors.LightBackground).navigationBarsPadding().padding(16.dp)) {
+                    Button(onClick = viewModel::confirmColumns, enabled = c.ready, modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            when {
+                                !c.layout.isComplete -> "Pick the amount column"
+                                c.reading.transactions.isEmpty() -> "No rows can be read with these columns"
+                                c.target == null -> "Pick the account"
+                                c.target == BankImportViewModel.Target.New && !c.newLast4Valid -> "Enter the account's last 4"
+                                c.target == BankImportViewModel.Target.New && c.newBank.isBlank() -> "Enter the bank's name"
+                                !c.balanceValid -> "Check the balance"
+                                else -> "Continue"
+                            },
+                        )
+                    }
+                }
+            }
             (step as? Step.Review)?.let { review ->
                 Box(Modifier.fillMaxWidth().background(AppColors.LightBackground).navigationBarsPadding().padding(16.dp)) {
                     val ready = review.keep.isNotEmpty() && review.bankName.isNotBlank()
@@ -92,7 +116,22 @@ fun BankImportScreen(
                 Step.Choose -> ChooseFile(onChoose = choose)
                 Step.Reading -> Busy("Reading the file on this phone…")
                 Step.Saving -> Busy("Saving to your encrypted vault…")
-                is Step.Review -> Review(s, onToggle = viewModel::toggle, onToggleDuplicate = viewModel::toggleDuplicate, onBankName = viewModel::onBankNameChange)
+                is Step.Columns -> CsvColumns(
+                    s,
+                    onLayout = viewModel::onLayoutChange,
+                    onTarget = viewModel::onTargetChange,
+                    onNewType = viewModel::onNewTypeChange,
+                    onNewLast4 = viewModel::onNewLast4Change,
+                    onNewBank = viewModel::onNewBankChange,
+                    onBalance = viewModel::onBalanceChange,
+                )
+                is Step.Review -> Review(
+                    s,
+                    onToggle = viewModel::toggle,
+                    onToggleDuplicate = viewModel::toggleDuplicate,
+                    onBankName = viewModel::onBankNameChange,
+                    onChangeColumns = viewModel::backToColumns,
+                )
                 is Step.Done -> Done(s, onAskAgent = onAskAgent, onAnother = viewModel::startOver, onClose = onBack)
                 is Step.Problem -> Problem(s.message, onChoose = { viewModel.startOver(); choose() })
             }
@@ -108,7 +147,7 @@ private fun ChooseFile(onChoose: () -> Unit) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(
                 "1. On your bank's website, open an account and look for \"Download account activity\" (or \"Export\").",
-                "2. Pick a date range and the format Quicken (.qfx), Money / OFX (.ofx) or QuickBooks (.qbo).",
+                "2. Pick a date range and the format Quicken (.qfx), Money / OFX (.ofx) or QuickBooks (.qbo). If your bank only offers CSV (Excel), that works too.",
                 "3. Tap Choose file and pick the downloaded file. Repeat for each account; overlapping dates are fine.",
                 "4. Check the accounts, then Save. Ask AI-ShieldMe can then answer about balances and spending.",
             ).forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = AppColors.BrandText) }
@@ -147,6 +186,7 @@ private fun Review(
     onToggle: (String) -> Unit,
     onToggleDuplicate: (TransactionKey) -> Unit,
     onBankName: (String) -> Unit,
+    onChangeColumns: () -> Unit,
 ) {
     val d = review.draft
     LazyColumn(
@@ -160,6 +200,9 @@ private fun Review(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text("From \"${review.fileName}\" (${d.format}).", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                if (review.columns != null) {
+                    TextButton(onClick = onChangeColumns, contentPadding = PaddingValues(0.dp)) { Text("Change columns or account") }
+                }
                 OutlinedTextField(
                     value = review.bankName,
                     onValueChange = onBankName,

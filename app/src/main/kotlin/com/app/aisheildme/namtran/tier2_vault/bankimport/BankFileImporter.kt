@@ -5,6 +5,7 @@ import com.app.aisheildme.namtran.tier2_vault.data.local.db.AppDatabase
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankAccountEntity
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankTransactionType
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankingTransactionEntity
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.ImportTargetRow
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.OrganizationType
 import java.time.LocalDate
 import javax.inject.Inject
@@ -76,6 +77,9 @@ class BankFileImporter @Inject constructor(
             }
         }.sortedWith(compareBy({ it.key.accountKey }, { it.incoming.date }))
     }
+
+    /** The user's open accounts a CSV file can be added to. */
+    suspend fun importTargets(userId: Long): List<ImportTargetRow> = db.commerceDao().importTargets(userId)
 
     /**
      * Saves the accounts in [keep] under the bank named [institution], leaving out the transactions

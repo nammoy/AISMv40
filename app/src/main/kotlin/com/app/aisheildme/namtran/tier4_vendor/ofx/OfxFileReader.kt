@@ -1,15 +1,14 @@
 package com.app.aisheildme.namtran.tier4_vendor.ofx
 
 import com.app.aisheildme.namtran.tier2_vault.bankimport.BankImportDraft
+import com.app.aisheildme.namtran.tier2_vault.bankimport.BankTransactionRules
 import com.app.aisheildme.namtran.tier2_vault.bankimport.ImportedBankAccount
 import com.app.aisheildme.namtran.tier2_vault.bankimport.ImportedBankTransaction
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankAccountType
-import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankTransactionType
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.Charset
 import java.nio.charset.CodingErrorAction
-import java.security.MessageDigest
 
 /** A bank file that can't be imported; [message] says why in plain words. */
 class BankFileException(message: String) : Exception(message)
@@ -102,7 +101,7 @@ class OfxFileReader {
         var balanceAsOf: String? = null
         var startDate: String? = null
         var endDate: String? = null
-        private val madeIds = mutableMapOf<String, Int>()
+        private val madeIds = BankTransactionRules.MadeIds("gen:")
 
         fun add(statement: OfxNode, list: OfxNode?, ledger: OfxNode?) {
             period(list)
@@ -130,14 +129,11 @@ class OfxFileReader {
             val memo = t.text("MEMO")?.let(::clean)?.takeIf { it.isNotEmpty() && !it.equals(name, ignoreCase = true) }
             val trnType = t.text("TRNTYPE")?.uppercase()
             val description = listOfNotNull(name, memo).joinToString(" · ").ifEmpty { trnType?.lowercase() ?: "Transaction" }
-            val id = t.text("FITID")?.takeIf { it.isNotBlank() } ?: run {
-                // No bank ID: one made from the contents, numbered so two identical charges on one day both stay.
-                val base = "gen:" + sha("$date|$amount|$name|$memo|${t.text("CHECKNUM")}")
-                val n = madeIds.merge(base, 1, Int::plus)!!
-                if (n == 1) base else "$base#$n"
-            }
+            // No bank ID: one made from the contents.
+            val id = t.text("FITID")?.takeIf { it.isNotBlank() }
+                ?: madeIds.next("$date|$amount|$name|$memo|${t.text("CHECKNUM")}")
             transactions[id] = ImportedBankTransaction(
-                externalId = id, date = date, type = transactionType(trnType, description, amount),
+                externalId = id, date = date, type = BankTransactionRules.type(trnType, description, amount),
                 description = description, amount = amount, merchant = name,
             )
         }
@@ -158,26 +154,6 @@ class OfxFileReader {
         else -> BankAccountType.OTHER
     }
 
-    /**
-     * OFX's TRNTYPE mapped onto the vault's types. Banks often send a card payment or a transfer
-     * between one's own accounts as a plain DEBIT/CREDIT, so the description decides those: they
-     * are not spending, and the Banking agent leaves them out of spending answers.
-     */
-    private fun transactionType(trnType: String?, description: String, amount: Double): BankTransactionType {
-        val d = description.lowercase()
-        if (TRANSFER_WORDS.any { it in d }) return BankTransactionType.TRANSFER
-        if (CARD_PAYMENT_WORDS.any { it in d }) return BankTransactionType.PAYMENT
-        return when (trnType) {
-            "INT", "DIV" -> BankTransactionType.INTEREST
-            "FEE", "SRVCHG" -> BankTransactionType.FEE
-            "XFER" -> BankTransactionType.TRANSFER
-            "PAYMENT" -> if (amount > 0) BankTransactionType.PAYMENT else BankTransactionType.DEBIT
-            "CREDIT", "DEP", "DIRECTDEP" -> BankTransactionType.CREDIT
-            "DEBIT", "POS", "ATM", "CHECK", "CASH", "DIRECTDEBIT", "REPEATPMT" -> BankTransactionType.DEBIT
-            else -> if (amount < 0) BankTransactionType.DEBIT else BankTransactionType.CREDIT
-        }
-    }
-
     /** "20261130120000.000[-5:EST]" or "20261130" -> "2026-11-30"; the date as the bank wrote it. */
     private fun date(value: String?): String? {
         val digits = value?.trim()?.takeWhile { it.isDigit() } ?: return null
@@ -194,7 +170,7 @@ class OfxFileReader {
         return v.toDoubleOrNull()
     }
 
-    private fun clean(s: String) = s.replace(Regex("\\s+"), " ").trim()
+    private fun clean(s: String) = BankTransactionRules.clean(s)
 
     /** The bank's name: the file's FI/ORG when it reads like a name, else the start of the file name ("Chase1234_Activity.QFX"). */
     private fun institution(root: OfxNode, fileName: String): String? {
@@ -215,15 +191,7 @@ class OfxFileReader {
         return text.removePrefix("﻿")
     }
 
-    private fun sha(s: String): String =
-        MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).take(12).joinToString("") { "%02x".format(it) }
-
     private companion object {
-        val TRANSFER_WORDS = listOf("transfer to", "transfer from", "online transfer", "xfer to", "xfer from")
-        val CARD_PAYMENT_WORDS = listOf(
-            "payment to chase card", "credit card payment", "card payment", "crcardpmt", "epayment",
-            "payment thank you", "payment - thank you", "payment, thank you", "payment received",
-        )
         val GENERIC_FILE_WORDS = setOf("export", "download", "activity", "statement", "transactions", "account", "ofx", "qfx", "qbo")
     }
 }

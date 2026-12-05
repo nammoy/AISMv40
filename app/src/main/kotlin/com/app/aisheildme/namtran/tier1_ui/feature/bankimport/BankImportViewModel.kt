@@ -9,7 +9,14 @@ import com.app.aisheildme.namtran.tier2_vault.bankimport.BankFileImporter
 import com.app.aisheildme.namtran.tier2_vault.bankimport.BankImportDraft
 import com.app.aisheildme.namtran.tier2_vault.bankimport.PossibleDuplicate
 import com.app.aisheildme.namtran.tier2_vault.bankimport.TransactionKey
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankAccountType
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.ImportTargetRow
 import com.app.aisheildme.namtran.tier2_vault.data.repository.VaultUserRepository
+import com.app.aisheildme.namtran.tier4_vendor.csv.CsvAccount
+import com.app.aisheildme.namtran.tier4_vendor.csv.CsvBankFile
+import com.app.aisheildme.namtran.tier4_vendor.csv.CsvBankFileReader
+import com.app.aisheildme.namtran.tier4_vendor.csv.CsvLayout
+import com.app.aisheildme.namtran.tier4_vendor.csv.CsvLayoutStore
 import com.app.aisheildme.namtran.tier4_vendor.ofx.BankFileException
 import com.app.aisheildme.namtran.tier4_vendor.ofx.OfxFileReader
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -26,19 +33,57 @@ import javax.inject.Inject
 
 /**
  * Import accounts and transactions from a file the user downloaded from their bank's website
- * (OFX, QFX or QBO, from any bank): read it on the phone, show what it contains, and save only the
- * accounts the user keeps. No bank password is involved and nothing is uploaded anywhere.
+ * (OFX, QFX or QBO, or a CSV, from any bank): read it on the phone, show what it contains, and save
+ * only the accounts the user keeps. No bank password is involved and nothing is uploaded anywhere.
+ *
+ * A CSV names no account and every bank lays it out differently, so it first goes through [Step.Columns]:
+ * the guessed (or remembered) columns and the account it belongs to. The layout is remembered once saved.
  */
 @HiltViewModel
 class BankImportViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val importer: BankFileImporter,
     private val users: VaultUserRepository,
+    private val layouts: CsvLayoutStore,
 ) : ViewModel() {
+
+    /** Which account a CSV goes into: one already in the vault, or a new one the user describes. */
+    sealed interface Target {
+        data class Existing(val row: ImportTargetRow) : Target
+        data object New : Target
+    }
 
     sealed interface Step {
         data object Choose : Step
         data object Reading : Step
+        data class Columns(
+            val file: CsvBankFile,
+            val layout: CsvLayout,
+            /** The layout came from an earlier confirmed file of the same bank. */
+            val remembered: Boolean,
+            val targets: List<ImportTargetRow>,
+            val target: Target?,
+            val newType: BankAccountType = BankAccountType.CHECKING,
+            val newLast4: String = "",
+            val newBank: String = "",
+            val balanceText: String = "",
+        ) : Step {
+            val reading: CsvBankFile.Reading by lazy { file.read(layout) }
+            val newLast4Valid: Boolean get() = newLast4.length == 4 && newLast4.all { it.isLetterOrDigit() }
+            val balance: Double? get() = balanceText.replace(",", "").replace("$", "").trim().toDoubleOrNull()
+            val balanceValid: Boolean get() = balanceText.isBlank() || balance != null
+            val ready: Boolean get() = layout.isComplete && reading.transactions.isNotEmpty() && balanceValid && when (target) {
+                is Target.Existing -> true
+                Target.New -> newLast4Valid && newBank.isNotBlank()
+                null -> false
+            }
+            /** The type of the account the file goes into (decides how a balance is entered). */
+            val accountType: BankAccountType? get() = when (target) {
+                is Target.Existing -> target.row.account_type
+                Target.New -> newType
+                null -> null
+            }
+        }
         data class Review(
             val fileName: String,
             val draft: BankImportDraft,
@@ -47,6 +92,8 @@ class BankImportViewModel @Inject constructor(
             /** New by ID but like a transaction already in the vault; saved only if ticked ([confirmed]). */
             val duplicates: List<PossibleDuplicate> = emptyList(),
             val confirmed: Set<TransactionKey> = emptySet(),
+            /** For a CSV: the columns step it came from, to go back to and to remember its layout on save. */
+            val columns: Columns? = null,
         ) : Step {
             /** The possible duplicates of the accounts being saved. */
             val shownDuplicates: List<PossibleDuplicate> get() = duplicates.filter { it.key.accountKey in keep }
@@ -65,9 +112,12 @@ class BankImportViewModel @Inject constructor(
         viewModelScope.launch {
             _step.value = try {
                 val (name, bytes) = withContext(Dispatchers.IO) { readBytes(uri) }
-                val draft = withContext(Dispatchers.Default) { OfxFileReader().read(bytes, name) }
-                val duplicates = users.currentUserId()?.let { importer.possibleDuplicates(it, draft) }.orEmpty()
-                Step.Review(name, draft, keep = draft.accountKeys.toSet(), bankName = draft.institution.orEmpty(), duplicates = duplicates)
+                if (isOfx(bytes)) {
+                    val draft = withContext(Dispatchers.Default) { OfxFileReader().read(bytes, name) }
+                    review(name, draft, draft.institution.orEmpty())
+                } else {
+                    columns(withContext(Dispatchers.Default) { CsvBankFileReader().open(bytes, name) })
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: BankFileException) {
@@ -77,6 +127,69 @@ class BankImportViewModel @Inject constructor(
             }
         }
     }
+
+    private suspend fun columns(file: CsvBankFile): Step.Columns {
+        val remembered = layouts.find(file.signature)?.takeIf { it.fits(file.columnCount) && file.read(it).transactions.isNotEmpty() }
+        val layout = remembered ?: file.guess
+        val targets = users.currentUserId()?.let { importer.importTargets(it) }.orEmpty()
+        // A card export that names the card: pick the vault account with those last 4.
+        val hint = file.numberHint(layout)
+        val match = hint?.let { h -> targets.filter { it.masked_account_number.endsWith(h) }.singleOrNull() }
+        return Step.Columns(
+            file = file, layout = layout, remembered = remembered != null, targets = targets,
+            target = match?.let { Target.Existing(it) } ?: if (targets.isEmpty()) Target.New else null,
+            newLast4 = hint.orEmpty(),
+            newBank = CsvBankFileReader.institutionFromFileName(file.fileName).orEmpty(),
+        )
+    }
+
+    private suspend fun review(fileName: String, draft: BankImportDraft, bankName: String, columns: Step.Columns? = null): Step.Review {
+        val duplicates = users.currentUserId()?.let { importer.possibleDuplicates(it, draft) }.orEmpty()
+        return Step.Review(fileName, draft, keep = draft.accountKeys.toSet(), bankName = bankName, duplicates = duplicates, columns = columns)
+    }
+
+    // ---- Columns step (CSV) ----
+
+    fun onLayoutChange(layout: CsvLayout) = updateColumns { it.copy(layout = layout) }
+    fun onTargetChange(target: Target) = updateColumns { it.copy(target = target) }
+    fun onNewTypeChange(type: BankAccountType) = updateColumns { it.copy(newType = type) }
+    fun onNewLast4Change(text: String) = updateColumns { it.copy(newLast4 = text.filter { c -> c.isLetterOrDigit() }.take(4)) }
+    fun onNewBankChange(text: String) = updateColumns { it.copy(newBank = text.take(80)) }
+    fun onBalanceChange(text: String) = updateColumns { it.copy(balanceText = text.take(20)) }
+
+    private fun updateColumns(change: (Step.Columns) -> Step.Columns) = _step.update { s -> if (s is Step.Columns) change(s) else s }
+
+    /** Columns confirmed: read the file into a draft for the usual review screen. */
+    fun confirmColumns() {
+        val c = _step.value as? Step.Columns ?: return
+        if (!c.ready) return
+        _step.value = Step.Reading
+        viewModelScope.launch {
+            _step.value = try {
+                val (account, bank) = when (val t = c.target) {
+                    is Target.Existing -> CsvAccount(
+                        type = t.row.account_type, last4 = t.row.masked_account_number.takeLast(4), currency = t.row.currency_code,
+                    ) to t.row.institution
+                    else -> CsvAccount(type = c.newType, last4 = c.newLast4.uppercase()) to c.newBank.trim()
+                }
+                // A card's balance is typed as what is owed; the vault keeps it negative.
+                val typed = c.balance?.let { if (account.type == BankAccountType.CREDIT_CARD || account.type == BankAccountType.LOAN) -kotlin.math.abs(it) else it }
+                val draft = withContext(Dispatchers.Default) { c.file.toDraft(c.layout, account.copy(balance = typed)) }
+                review(c.file.fileName, draft, bank, columns = c)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: BankFileException) {
+                Step.Problem(e.message ?: "This file couldn't be read.")
+            } catch (e: Exception) {
+                Step.Problem("This file couldn't be read: ${e.message ?: e.javaClass.simpleName}")
+            }
+        }
+    }
+
+    /** From the review of a CSV back to its columns. */
+    fun backToColumns() = _step.update { s -> (s as? Step.Review)?.columns ?: s }
+
+    // ---- Review step ----
 
     fun toggle(key: String) = _step.update { s ->
         if (s is Step.Review) s.copy(keep = if (key in s.keep) s.keep - key else s.keep + key) else s
@@ -97,7 +210,10 @@ class BankImportViewModel @Inject constructor(
             _step.value = try {
                 val userId = users.currentUserId() ?: throw IllegalStateException("Please sign in first.")
                 val skip = review.duplicates.mapTo(HashSet()) { it.key } - review.confirmed
-                Step.Done(importer.import(userId, review.draft, review.keep, review.bankName.trim(), skip), review.bankName.trim())
+                val result = importer.import(userId, review.draft, review.keep, review.bankName.trim(), skip)
+                // Confirmed once: the next file with this bank's layout skips the guessing.
+                review.columns?.let { runCatching { layouts.save(it.file.signature, it.layout) } }
+                Step.Done(result, review.bankName.trim())
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -109,6 +225,10 @@ class BankImportViewModel @Inject constructor(
     fun startOver() {
         _step.value = Step.Choose
     }
+
+    /** An OFX file (.ofx, .qfx, .qbo) has an <OFX> element near the top, after its headers. */
+    private fun isOfx(bytes: ByteArray): Boolean =
+        String(bytes, 0, minOf(bytes.size, 4096), Charsets.ISO_8859_1).contains("<OFX", ignoreCase = true)
 
     private fun readBytes(uri: Uri): Pair<String, ByteArray> {
         var name = "the file"

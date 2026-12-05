@@ -17,6 +17,9 @@ import com.app.aisheildme.namtran.tier3_negotiator.policy.PolicyDecision
 import com.app.aisheildme.namtran.tier3_negotiator.router.IntentKey
 import com.app.aisheildme.namtran.tier3_negotiator.router.Route
 import com.app.aisheildme.namtran.tier3_negotiator.router.TestIntents.Banking
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.ImportTargetRow
+import com.app.aisheildme.namtran.tier4_vendor.csv.CsvAccount
+import com.app.aisheildme.namtran.tier4_vendor.csv.CsvBankFileReader
 import com.app.aisheildme.namtran.tier4_vendor.ofx.BankFileException
 import com.app.aisheildme.namtran.tier4_vendor.ofx.OfxFileReader
 import kotlinx.coroutines.test.runTest
@@ -284,6 +287,57 @@ class BankFileImportTest {
         assertTrue(DuplicateMatcher.similarPayee("GREENBASKET", "GREENBASKET", "GREEN BASKET MARKT", "GREEN BASKET MARKT"))
         assertTrue("No usable name: amount and date decide", DuplicateMatcher.similarPayee(null, "POS DEBIT", null, "Coffee"))
         assertFalse("Bank boilerplate words don't count", DuplicateMatcher.similarPayee(null, "POS DEBIT SHELL", null, "POS DEBIT EXXON"))
+    }
+
+    // ---- CSV files (no account number: the user picks the account) ----
+
+    private fun csv(name: String) = CsvBankFileReader().open(javaClass.getResource("/csv/$name")!!.readBytes(), name)
+
+    /** demo-checking.csv into the account picked on the Columns step, as the view model does. */
+    private suspend fun checkingCsvInto(target: ImportTargetRow): BankImportDraft {
+        val f = csv("demo-checking.csv")
+        return f.toDraft(f.guess, CsvAccount(target.account_type, target.masked_account_number.takeLast(4), target.currency_code))
+    }
+
+    @Test fun the_accounts_a_csv_can_go_into_show_the_last_4_and_leave_out_samples_and_closed_ones() = runTest {
+        import(bank)
+        val targets = BankFileImporter(db).importTargets(userId)
+        assertEquals(listOf("****6789", "****4321"), targets.map { it.masked_account_number })
+        assertTrue(targets.all { it.institution == "Harbor Community Bank" })
+        db.openHelper.writableDatabase.execSQL("UPDATE bank_account SET closed_date = '2026-11-30' WHERE masked_account_number = '****4321'")
+        assertEquals(listOf("****6789"), BankFileImporter(db).importTargets(userId).map { it.masked_account_number })
+    }
+
+    @Test fun a_csv_added_to_an_ofx_account_flags_the_overlap_and_keeps_the_banks_balance() = runTest {
+        import(bank)
+        val target = BankFileImporter(db).importTargets(userId).single { it.account_type == BankAccountType.CHECKING }
+        val draft = checkingCsvInto(target)
+
+        // MONTHLY SERVICE FEE 11/28 is in the vault from the QFX (with the bank's ID); the CSV has none of its own.
+        val flagged = duplicates(draft)
+        assertEquals(listOf("MONTHLY SERVICE FEE"), flagged.map { it.incoming.description })
+
+        val result = import(draft, bankName = target.institution, skip = flagged.mapTo(HashSet()) { it.key })
+        assertEquals(3, result.transactions)
+        assertEquals(1, result.skippedAsDuplicates)
+        assertEquals(1, result.accountsUpdated)
+        val checking = db.commerceDao().bankAccounts(userId).single { it.account_type == BankAccountType.CHECKING }
+        assertEquals(7381.11, checking.balance, 0.001)
+
+        // The same CSV again adds nothing: its made-up IDs come out the same.
+        val again = import(checkingCsvInto(target), bankName = target.institution, skip = duplicates(checkingCsvInto(target)).mapTo(HashSet()) { it.key })
+        assertEquals(0, again.transactions)
+        assertEquals(7381.11, db.commerceDao().bankAccounts(userId).single { it.account_type == BankAccountType.CHECKING }.balance, 0.001)
+    }
+
+    @Test fun a_card_csv_as_a_new_account_is_saved_with_the_amount_owed_typed_by_the_user() = runTest {
+        val f = csv("demo-card.csv")
+        val draft = f.toDraft(f.guess, CsvAccount(BankAccountType.CREDIT_CARD, "4321", balance = -194.04))
+        val result = import(draft, bankName = "Harbor Community Bank")
+        assertEquals(4, result.transactions)
+        assertEquals(1, result.balancesMatched)
+        val account = db.commerceDao().bankAccounts(userId).single()
+        assertEquals("Credit card ****4321" to -194.04, account.account_name to Math.round(account.balance * 100) / 100.0)
     }
 
     // ---- The Banking agent answers from the import ----
