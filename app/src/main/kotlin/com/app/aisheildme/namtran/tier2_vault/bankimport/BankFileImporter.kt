@@ -75,7 +75,7 @@ class BankFileImporter @Inject constructor(
             )
             val fileIds = account.transactions.mapTo(HashSet()) { it.externalId }
             DuplicateMatcher.match(fileIds, fresh, existing).map { (t, e) ->
-                PossibleDuplicate(TransactionKey(account.key, t.externalId), t, e.transaction_date, e.description, e.amount)
+                PossibleDuplicate(TransactionKey(account.key, t.externalId), t, e.transaction_date, e.description, e.amount, e.banking_transaction_id)
             }
         }.sortedWith(compareBy({ it.key.accountKey }, { it.incoming.date }))
     }
@@ -85,7 +85,10 @@ class BankFileImporter @Inject constructor(
 
     /**
      * Saves the accounts in [keep] under the bank named [institution], leaving out the transactions
-     * in [skip] (possible duplicates the user didn't confirm).
+     * in [skip] (possible duplicates the user didn't confirm). A skipped one that is in [sameAs] (its
+     * vault copy's banking_transaction_id) is the same transaction: the vault copy takes the details
+     * the file adds, and, when both IDs were made up from a CSV's contents, the file's ID, so the
+     * next import of that file recognises it.
      */
     suspend fun import(
         userId: Long,
@@ -93,6 +96,7 @@ class BankFileImporter @Inject constructor(
         keep: Set<String>,
         institution: String,
         skip: Set<TransactionKey> = emptySet(),
+        sameAs: Map<TransactionKey, Long> = emptyMap(),
     ): Result = db.withTransaction {
         val commerce = db.commerceDao()
         val bankName = institution.trim().ifEmpty { draft.institution ?: UNKNOWN_BANK }
@@ -121,7 +125,17 @@ class BankFileImporter @Inject constructor(
                     result = result.copy(alreadyInVault = result.alreadyInVault + 1, detailsAdded = result.detailsAdded + filled)
                     continue
                 }
-                if (TransactionKey(account.key, t.externalId) in skip) { result = result.copy(skippedAsDuplicates = result.skippedAsDuplicates + 1); continue }
+                val key = TransactionKey(account.key, t.externalId)
+                if (key in skip) {
+                    var filled = 0
+                    sameAs[key]?.let { existingId ->
+                        filled = commerce.fillTransactionDetailsById(existingId, accountId, t.date, t.postedDate, t.category, t.bankType)
+                        if (t.externalId.startsWith(MADE_UP_CSV_ID)) commerce.adoptMadeUpId(existingId, accountId, t.externalId, "$MADE_UP_CSV_ID%")
+                        known += t.externalId
+                    }
+                    result = result.copy(skippedAsDuplicates = result.skippedAsDuplicates + 1, detailsAdded = result.detailsAdded + filled)
+                    continue
+                }
                 known += t.externalId
                 commerce.insertBankTransaction(
                     BankingTransactionEntity(
@@ -176,6 +190,8 @@ class BankFileImporter @Inject constructor(
         /** external_transaction_id of the one row per account that carries the balance from before the imported history. */
         const val BALANCE_ADJUSTMENT = "aism:balance-before-import"
         const val ADJUSTMENT_DESCRIPTION = "Balance before the imported transactions"
+        /** IDs CsvBankFileReader makes from a row's contents (a CSV has no bank IDs). */
+        private const val MADE_UP_CSV_ID = "csv:"
         private const val UNKNOWN_BANK = "My bank"
         private const val FAR_FUTURE = "9999-12-31"
     }

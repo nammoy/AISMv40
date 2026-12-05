@@ -209,8 +209,11 @@ class BankImportViewModel @Inject constructor(
         viewModelScope.launch {
             _step.value = try {
                 val userId = users.currentUserId() ?: throw IllegalStateException("Please sign in first.")
-                val skip = review.duplicates.mapTo(HashSet()) { it.key } - review.confirmed
-                val result = importer.import(userId, review.draft, review.keep, review.bankName.trim(), skip)
+                val unticked = review.duplicates.filter { it.key !in review.confirmed }
+                val skip = unticked.mapTo(HashSet()) { it.key }
+                // Left unticked = the same transaction as the vault's copy, which takes the file's details.
+                val sameAs = unticked.associate { it.key to it.existingId }
+                val result = importer.import(userId, review.draft, review.keep, review.bankName.trim(), skip, sameAs)
                 // Confirmed once: the next file with this bank's layout skips the guessing.
                 review.columns?.let { runCatching { layouts.save(it.file.signature, it.layout) } }
                 Step.Done(result, review.bankName.trim())

@@ -243,7 +243,7 @@ private fun Review(
                 Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("Possible duplicates (${duplicates.size})", style = MaterialTheme.typography.titleSmall, color = AppColors.BrandText)
                     Text(
-                        "These have a new bank ID but look like transactions already in your vault. They won't be saved unless you tick them.",
+                        "These look like transactions already in your vault. Left unticked, they aren't saved again; the vault's copy gets any details this file adds (posted date, category, type). Tick one only if it's really a separate transaction.",
                         style = MaterialTheme.typography.bodySmall,
                         color = Color.Gray,
                     )

@@ -11,7 +11,8 @@ data class TransactionKey(val accountKey: String, val externalId: String)
 /**
  * A transaction in the file that is new by its ID but looks like one already in the vault: same
  * account, same amount, a date at most [DuplicateMatcher.MAX_DAYS] days apart and a similar payee.
- * The review screen shows these unticked, so they are saved only if the user says they're real.
+ * The review screen shows these unticked, so they are saved only if the user says they're real; left
+ * unticked, the vault's copy ([existingId]) takes the details the file adds (posted date, category, type).
  */
 data class PossibleDuplicate(
     val key: TransactionKey,
@@ -19,6 +20,8 @@ data class PossibleDuplicate(
     val existingDate: String,
     val existingDescription: String,
     val existingAmount: Double,
+    /** banking_transaction_id of the vault's copy. */
+    val existingId: Long = 0,
 )
 
 /**

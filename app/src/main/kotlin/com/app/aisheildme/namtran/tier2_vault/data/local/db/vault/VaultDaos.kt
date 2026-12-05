@@ -408,6 +408,30 @@ interface CommerceDao {
         accountId: Long, externalId: String, date: String, postedDate: String?, category: String?, bankType: String?,
     ): Int
 
+    /** [fillTransactionDetails] for a vault row found by the possible-duplicate check (by its own ID, in [accountId] only). */
+    @Query(
+        """UPDATE banking_transaction
+           SET transaction_date = CASE WHEN posted_date IS NULL AND :postedDate IS NOT NULL THEN :date ELSE transaction_date END,
+               posted_date = COALESCE(posted_date, :postedDate),
+               bank_category = COALESCE(bank_category, :category),
+               bank_type = COALESCE(bank_type, :bankType)
+           WHERE banking_transaction_id = :transactionId AND bank_account_id = :accountId
+             AND ((posted_date IS NULL AND :postedDate IS NOT NULL)
+               OR (bank_category IS NULL AND :category IS NOT NULL)
+               OR (bank_type IS NULL AND :bankType IS NOT NULL))""",
+    )
+    suspend fun fillTransactionDetailsById(
+        transactionId: Long, accountId: Long, date: String, postedDate: String?, category: String?, bankType: String?,
+    ): Int
+
+    /** Gives a vault row the file's made-up ID, only when its own ID was made up the same way ([madeUpPattern], e.g. 'csv:%'), never a bank's ID. */
+    @Query(
+        """UPDATE banking_transaction SET external_transaction_id = :newId
+           WHERE banking_transaction_id = :transactionId AND bank_account_id = :accountId
+             AND external_transaction_id LIKE :madeUpPattern""",
+    )
+    suspend fun adoptMadeUpId(transactionId: Long, accountId: Long, newId: String, madeUpPattern: String): Int
+
     /** The user's open accounts a file can be added to (a CSV doesn't name its account); not the sample ones. */
     @Query(
         """SELECT a.bank_account_id, a.account_type, a.account_name, o.organization_name AS institution,

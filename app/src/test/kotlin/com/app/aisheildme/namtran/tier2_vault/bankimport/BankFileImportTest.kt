@@ -66,7 +66,8 @@ class BankFileImportTest {
         keep: Set<String> = draft.accountKeys.toSet(),
         bankName: String = draft.institution!!,
         skip: Set<TransactionKey> = emptySet(),
-    ) = BankFileImporter(db).import(userId, draft, keep, bankName, skip)
+        sameAs: Map<TransactionKey, Long> = emptyMap(),
+    ) = BankFileImporter(db).import(userId, draft, keep, bankName, skip, sameAs)
 
     // ---- Reading ----
 
@@ -365,6 +366,48 @@ class BankFileImportTest {
 
         // A third time there is nothing left to add.
         assertEquals(0, import(f.toDraft(f.guess, account), bankName = "Chase").detailsAdded)
+    }
+
+    @Test fun possible_duplicates_left_unticked_give_the_vault_copy_their_details_and_id() = runTest {
+        val f = CsvBankFileReader().open(
+            """
+            Transaction Date,Post Date,Description,Category,Type,Amount,Memo
+            11/28/2026,11/29/2026,CORNER COFFEE,Food & Drink,Sale,-4.50,
+            11/25/2026,11/26/2026,HARDWARE BARN,Home,Sale,-38.17,
+            """.trimIndent().toByteArray(),
+            "Harbor1214_Activity_20261204.csv",
+        )
+        val account = CsvAccount(BankAccountType.CREDIT_CARD, "1214")
+        // A first import made with the purchase date as the only date: its made-up IDs differ from today's.
+        import(f.toDraft(f.guess.copy(postDate = null, category = null, type = null), account), bankName = "Chase")
+
+        val draft = f.toDraft(f.guess, account)
+        val flagged = duplicates(draft)
+        assertEquals(2, flagged.size)
+        val result = import(draft, bankName = "Chase", skip = flagged.mapTo(HashSet()) { it.key }, sameAs = flagged.associate { it.key to it.existingId })
+        assertEquals(0, result.transactions)
+        assertEquals(2, result.detailsAdded)
+        val card = db.commerceDao().bankAccounts(userId).single()
+        val rows = db.commerceDao().accountTransactions(userId, card.bank_account_id, 10)
+        assertEquals(2, rows.size)
+        val coffee = rows.single { it.description == "CORNER COFFEE" }
+        assertEquals(listOf("2026-11-28", "2026-11-29", "Food & Drink", "Sale"), listOf(coffee.transaction_date, coffee.posted_date, coffee.bank_category, coffee.bank_type))
+
+        // The vault copies took the file's IDs: the same file now matches outright, nothing is flagged.
+        assertEquals(emptyList<PossibleDuplicate>(), duplicates(f.toDraft(f.guess, account)))
+        assertEquals(2, import(f.toDraft(f.guess, account), bankName = "Chase").alreadyInVault)
+    }
+
+    @Test fun a_banks_own_id_is_never_replaced_by_a_made_up_one() = runTest {
+        import(bank) // SQ *BLUEWAVE -29.99 on 2026-11-30 with FITID CC-2004
+        val f = csv("demo-card.csv")
+        val draft = f.toDraft(f.guess, CsvAccount(BankAccountType.CREDIT_CARD, "4321"))
+        val flagged = duplicates(draft)
+        assertEquals(1, flagged.size)
+        import(draft, bankName = "Harbor Community Bank", skip = flagged.mapTo(HashSet()) { it.key }, sameAs = flagged.associate { it.key to it.existingId })
+        val ids = mutableListOf<String>()
+        db.openHelper.readableDatabase.query("SELECT external_transaction_id FROM banking_transaction WHERE description = 'SQ *BLUEWAVE' AND amount = -29.99").use { c -> while (c.moveToNext()) ids += c.getString(0) }
+        assertEquals(listOf("CC-2004"), ids)
     }
 
     // ---- The Banking agent answers from the import ----
