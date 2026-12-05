@@ -44,22 +44,3 @@ data class RetailOrder(
 ) {
     val shortOrderId: String get() = "#$orderId"
 }
-
-data class BankTransaction(
-    val description: String = "",
-    val amount: String = "",
-)
-
-data class BankStatement(
-    val id: Int = 0,
-    val name: String = "",
-    val statementId: String = "",
-    val amountRaw: Double? = null,
-    val amountText: String = "",
-    val dateTime: String = "",
-    val transactions: List<BankTransaction> = emptyList(),
-    val pdfUrl: String? = null,
-) {
-    val hasPdf: Boolean get() = !pdfUrl.isNullOrEmpty()
-    val shortStatementId: String get() = "#$statementId"
-}

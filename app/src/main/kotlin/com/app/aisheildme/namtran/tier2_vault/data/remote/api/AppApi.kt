@@ -2,7 +2,6 @@ package com.app.aisheildme.namtran.tier2_vault.data.remote.api
 
 import com.app.aisheildme.namtran.tier2_vault.data.remote.ApiRoutes
 import com.app.aisheildme.namtran.tier2_vault.data.remote.dto.ApiResponse
-import com.app.aisheildme.namtran.tier2_vault.data.remote.dto.BankStatementDto
 import com.app.aisheildme.namtran.tier2_vault.data.remote.dto.CreateCategoryRequest
 import com.app.aisheildme.namtran.tier2_vault.data.remote.dto.DocumentCategoryDto
 import com.app.aisheildme.namtran.tier2_vault.data.remote.dto.DocumentDto
@@ -99,12 +98,6 @@ interface RecordApi {
         @Query("page") page: Int = 1,
         @Query("limit") limit: Int = 20,
     ): ApiResponse<List<RetailOrderDto>>
-
-    @GET(ApiRoutes.BANKING)
-    suspend fun getBanking(
-        @Query("page") page: Int = 1,
-        @Query("limit") limit: Int = 20,
-    ): ApiResponse<List<BankStatementDto>>
 
     @GET(ApiRoutes.RECORD)
     suspend fun getRecords(

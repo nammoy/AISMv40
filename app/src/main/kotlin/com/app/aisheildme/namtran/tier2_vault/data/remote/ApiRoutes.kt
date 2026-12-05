@@ -37,7 +37,6 @@ object ApiRoutes {
     const val RECORD = "api/user/record"
     const val RETAIL = "api/user/retail"
     const val HEALTH = "api/user/health"
-    const val BANKING = "api/user/banking"
 
     const val MARK_SINGLE_READ = "api/user/mark-single-read/"
 

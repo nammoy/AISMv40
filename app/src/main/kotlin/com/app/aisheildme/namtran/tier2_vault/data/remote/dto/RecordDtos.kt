@@ -5,7 +5,6 @@ import com.app.aisheildme.namtran.core.util.TimeFormat
 import com.app.aisheildme.namtran.tier2_vault.data.remote.FlexibleDoubleSerializer
 import com.app.aisheildme.namtran.tier2_vault.data.remote.FlexibleIntSerializer
 import com.app.aisheildme.namtran.tier2_vault.data.remote.FlexibleStringSerializer
-import com.app.aisheildme.namtran.tier2_vault.domain.model.BankStatement
 import com.app.aisheildme.namtran.tier2_vault.domain.model.HealthAppointment
 import com.app.aisheildme.namtran.tier2_vault.domain.model.OrderItem
 import com.app.aisheildme.namtran.tier2_vault.domain.model.RetailOrder
@@ -107,36 +106,6 @@ fun RetailOrderDto.toDomain() = RetailOrder(
     deliveryFee = deliveryFee,
     total = totalAmount,
 )
-
-@Serializable
-data class BankStatementDto(
-    @Serializable(with = FlexibleIntSerializer::class) val id: Int = 0,
-    val title: String = "",
-    @SerialName("statement_id")
-    @Serializable(with = FlexibleStringSerializer::class) val statementId: String? = null,
-    @Serializable(with = FlexibleStringSerializer::class) val amount: String? = null,
-    @SerialName("pdf_url")
-    @Serializable(with = FlexibleStringSerializer::class) val pdfUrl: String? = null,
-    @SerialName("createdAt")
-    @Serializable(with = FlexibleStringSerializer::class) val createdAt: String? = null,
-)
-
-fun BankStatementDto.toDomain(): BankStatement {
-    val parsed = amount?.toDoubleOrNull()
-    return BankStatement(
-        id = id,
-        name = title,
-        statementId = statementId?.takeIf { it.isNotBlank() } ?: id.toString(),
-        amountRaw = parsed,
-        amountText = when {
-            parsed != null -> "$" + Money.format(parsed)
-            !amount.isNullOrEmpty() -> "$$amount"
-            else -> ""
-        },
-        dateTime = TimeFormat.longDateTime(IsoParser.toEpochMs(createdAt)),
-        pdfUrl = pdfUrl,
-    )
-}
 
 object Money {
     fun format(value: Double): String =
