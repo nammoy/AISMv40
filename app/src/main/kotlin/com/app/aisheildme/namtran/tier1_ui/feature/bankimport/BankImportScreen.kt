@@ -84,6 +84,7 @@ fun BankImportScreen(
                             when {
                                 !c.layout.isComplete -> "Pick the amount column"
                                 c.reading.transactions.isEmpty() -> "No rows can be read with these columns"
+                                !c.descriptionIsText -> "The Description column holds numbers, not text"
                                 c.target == null -> "Pick the account"
                                 c.target == BankImportViewModel.Target.New && !c.newLast4Valid -> "Enter the account's last 4"
                                 c.target == BankImportViewModel.Target.New && c.newBank.isBlank() -> "Enter the bank's name"
@@ -314,7 +315,7 @@ private fun Done(done: Step.Done, onAskAgent: () -> Unit, onAnother: () -> Unit,
         }
         if (r.detailsAdded > 0) {
             val n = r.detailsAdded
-            Text("Added the posted date, category or type to ${if (n == 1) "1 transaction" else "$n transactions"} already in your vault.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+            Text("Updated ${if (n == 1) "1 transaction" else "$n transactions"} already in your vault (description, posted date, category or type).", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
         }
         if (r.skippedAsDuplicates > 0) {
             val n = r.skippedAsDuplicates

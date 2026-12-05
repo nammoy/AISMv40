@@ -39,7 +39,7 @@ class BankFileImporter @Inject constructor(
         val balancesMatched: Int = 0,
         /** Possible duplicates the user left unticked, so not saved. */
         val skippedAsDuplicates: Int = 0,
-        /** Transactions already in the vault that got details they lacked (posted date, category, type). */
+        /** Transactions already in the vault that got details they lacked (posted date, category, type) or a corrected description. */
         val detailsAdded: Int = 0,
     ) {
         override fun toString(): String {
@@ -120,8 +120,11 @@ class BankFileImporter @Inject constructor(
             var addedSum = 0.0
             for (t in account.transactions) {
                 if (t.externalId in known) {
-                    val filled = if (t.externalId == BALANCE_ADJUSTMENT) 0
-                    else commerce.fillTransactionDetails(accountId, t.externalId, t.date, t.postedDate, t.category, t.bankType)
+                    val filled = if (t.externalId == BALANCE_ADJUSTMENT) 0 else {
+                        val details = commerce.fillTransactionDetails(accountId, t.externalId, t.date, t.postedDate, t.category, t.bankType)
+                        val text = commerce.refreshMadeUpDescription(accountId, t.externalId, t.description, t.merchant, "$MADE_UP_CSV_ID%")
+                        if (details + text > 0) 1 else 0
+                    }
                     result = result.copy(alreadyInVault = result.alreadyInVault + 1, detailsAdded = result.detailsAdded + filled)
                     continue
                 }
@@ -130,7 +133,12 @@ class BankFileImporter @Inject constructor(
                     var filled = 0
                     sameAs[key]?.let { existingId ->
                         filled = commerce.fillTransactionDetailsById(existingId, accountId, t.date, t.postedDate, t.category, t.bankType)
-                        if (t.externalId.startsWith(MADE_UP_CSV_ID)) commerce.adoptMadeUpId(existingId, accountId, t.externalId, "$MADE_UP_CSV_ID%")
+                        if (t.externalId.startsWith(MADE_UP_CSV_ID) &&
+                            commerce.adoptMadeUpId(existingId, accountId, t.externalId, "$MADE_UP_CSV_ID%") > 0
+                        ) {
+                            // Now carrying this row's ID, it also takes this row's description (the ID is made from it).
+                            if (commerce.refreshMadeUpDescription(accountId, t.externalId, t.description, t.merchant, "$MADE_UP_CSV_ID%") > 0 && filled == 0) filled = 1
+                        }
                         known += t.externalId
                     }
                     result = result.copy(skippedAsDuplicates = result.skippedAsDuplicates + 1, detailsAdded = result.detailsAdded + filled)

@@ -398,6 +398,53 @@ class BankFileImportTest {
         assertEquals(2, import(f.toDraft(f.guess, account), bankName = "Chase").alreadyInVault)
     }
 
+    @Test fun rows_saved_with_the_amount_as_their_description_are_repaired_by_importing_the_file_again() = runTest {
+        val f = CsvBankFileReader().open(
+            """
+            Transaction Date,Post Date,Description,Category,Type,Amount,Memo
+            11/22/2026,11/23/2026,SP JOOLA.COM,Shopping,Sale,-118.76,
+            11/21/2026,11/22/2026,HLU*HULUPLUS,Bills & Utilities,Sale,-13.49,
+            """.trimIndent().toByteArray(),
+            "Harbor1214_Activity_20261204.csv",
+        )
+        val account = CsvAccount(BankAccountType.CREDIT_CARD, "1214")
+        fun descriptions() = db.commerceDao().let { dao ->
+            kotlinx.coroutines.runBlocking {
+                val card = dao.bankAccounts(userId).single()
+                dao.accountTransactions(userId, card.bank_account_id, 10).map { it.description }.toSet()
+            }
+        }
+
+        // First import with Description set to the Amount column, by mistake.
+        import(f.toDraft(f.guess.copy(description = 5, postDate = null, category = null, type = null, date = 1), account), bankName = "Chase")
+        assertEquals(setOf("-118.76", "-13.49"), descriptions())
+
+        // Importing the file again: flagged (no payee words to compare), left unticked, merged and repaired.
+        val draft = f.toDraft(f.guess, account)
+        val flagged = duplicates(draft)
+        assertEquals(2, flagged.size)
+        val merged = import(draft, bankName = "Chase", skip = flagged.mapTo(HashSet()) { it.key }, sameAs = flagged.associate { it.key to it.existingId })
+        assertEquals(0, merged.transactions)
+        assertEquals(setOf("SP JOOLA.COM", "HLU*HULUPLUS"), descriptions())
+    }
+
+    @Test fun a_row_carrying_the_files_id_but_a_wrong_description_takes_the_files_description() = runTest {
+        // The vault after the first merge build: the file's IDs adopted, the descriptions still the amounts.
+        val f = csv("demo-card.csv")
+        val right = f.toDraft(f.guess, CsvAccount(BankAccountType.CREDIT_CARD, "4321"))
+        val account = right.accounts.single()
+        val wrong = right.copy(accounts = listOf(account.copy(transactions = account.transactions.map { it.copy(description = "%.2f".format(it.amount), merchant = "%.2f".format(it.amount)) })))
+        import(wrong, bankName = "Harbor Community Bank")
+
+        val result = import(right, bankName = "Harbor Community Bank")
+        assertEquals(0, result.transactions)
+        assertEquals(4, result.detailsAdded)
+        val card = db.commerceDao().bankAccounts(userId).single()
+        val rows = db.commerceDao().accountTransactions(userId, card.bank_account_id, 10)
+        assertEquals(account.transactions.map { it.description }.toSet(), rows.filter { it.description != BankFileImporter.ADJUSTMENT_DESCRIPTION }.map { it.description }.toSet())
+        assertTrue(rows.filter { it.description != BankFileImporter.ADJUSTMENT_DESCRIPTION }.all { it.merchant_name == it.description })
+    }
+
     @Test fun a_banks_own_id_is_never_replaced_by_a_made_up_one() = runTest {
         import(bank) // SQ *BLUEWAVE -29.99 on 2026-11-30 with FITID CC-2004
         val f = csv("demo-card.csv")

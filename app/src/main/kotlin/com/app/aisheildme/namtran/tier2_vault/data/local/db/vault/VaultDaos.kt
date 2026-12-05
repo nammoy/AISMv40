@@ -408,6 +408,19 @@ interface CommerceDao {
         accountId: Long, externalId: String, date: String, postedDate: String?, category: String?, bankType: String?,
     ): Int
 
+    /**
+     * A row whose made-up ID ([madeUpPattern], e.g. 'csv:%') was made from this very file row takes the
+     * file's description and payee: the ID is a hash of them, so they can only differ when the row was
+     * saved wrongly (e.g. with the amount column read as the description). A bank's own ID is never matched.
+     */
+    @Query(
+        """UPDATE banking_transaction SET description = :description, merchant_name = :merchant
+           WHERE bank_account_id = :accountId AND external_transaction_id = :externalId
+             AND external_transaction_id LIKE :madeUpPattern
+             AND (description != :description OR merchant_name IS NOT :merchant)""",
+    )
+    suspend fun refreshMadeUpDescription(accountId: Long, externalId: String, description: String, merchant: String?, madeUpPattern: String): Int
+
     /** [fillTransactionDetails] for a vault row found by the possible-duplicate check (by its own ID, in [accountId] only). */
     @Query(
         """UPDATE banking_transaction

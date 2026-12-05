@@ -72,7 +72,11 @@ class BankImportViewModel @Inject constructor(
             val newLast4Valid: Boolean get() = newLast4.length == 4 && newLast4.all { it.isLetterOrDigit() }
             val balance: Double? get() = balanceText.replace(",", "").replace("$", "").trim().toDoubleOrNull()
             val balanceValid: Boolean get() = balanceText.isBlank() || balance != null
-            val ready: Boolean get() = layout.isComplete && reading.transactions.isNotEmpty() && balanceValid && when (target) {
+            /** Most descriptions have letters; a Description column of numbers is almost surely the amount or a date picked by mistake. */
+            val descriptionIsText: Boolean get() = reading.transactions.let { ts ->
+                ts.isEmpty() || ts.count { t -> t.merchant.orEmpty().any(Char::isLetter) } * 2 >= ts.size
+            }
+            val ready: Boolean get() = layout.isComplete && reading.transactions.isNotEmpty() && descriptionIsText && balanceValid && when (target) {
                 is Target.Existing -> true
                 Target.New -> newLast4Valid && newBank.isNotBlank()
                 null -> false
