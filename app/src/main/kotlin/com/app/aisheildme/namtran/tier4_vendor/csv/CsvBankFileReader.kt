@@ -61,15 +61,71 @@ data class CsvAccount(
     val balance: Double? = null,
 )
 
-/** A CSV file read on the phone: its rows, where the header is, and the best guess of its layout. */
+/** How well a layout reads a file: what [CsvBankFile.check] found. */
+data class LayoutCheck(
+    /** Rows read as a transaction. */
+    val read: Int,
+    /** Rows that should be (not blank, not pending). */
+    val expected: Int,
+    /** At least half the descriptions have letters (not the amount or a date column picked by mistake). */
+    val descriptionIsText: Boolean,
+    /** No column is used twice for the date, description and amount(s). */
+    val distinct: Boolean,
+    /** Share of neighbouring rows whose balance change equals the amount, or null without a balance column. */
+    val balanceAgreement: Double?,
+) {
+    /** Good enough to suggest: reads at least 80% of the rows, with text descriptions. */
+    val usable: Boolean get() = read > 0 && read >= expected * 0.8 && descriptionIsText && distinct &&
+        (balanceAgreement == null || balanceAgreement >= 0.5)
+}
+
+/** A CSV file read on the phone: its rows, where the header is, and the rules' best guess of its layout. */
 class CsvBankFile internal constructor(
     val fileName: String,
     val rows: List<List<String>>,
     /** Index of the header row, or -1 when the file has none. */
     val headerRow: Int,
-    val guess: CsvLayout,
+    /** The rules' guess, or null when they found no date and amount columns (on-device AI may still find them). */
+    val guessOrNull: CsvLayout?,
 ) {
+    /** The rules' guess; throws the usual "no date and amount columns" message when there is none. */
+    val guess: CsvLayout get() = guessOrNull ?: throw BankFileException(CsvBankFileReader.noColumnsMessage(fileName))
+
     val columnCount: Int = rows.maxOfOrNull { it.size } ?: 0
+
+    /** Up to [n] non-blank rows under the header, as they are in the file. */
+    fun samples(n: Int): List<List<String>> = dataRows.filter { r -> r.any { it.isNotBlank() } }.take(n)
+
+    /** The date order the values of [column] are written in (decided from the values, never by a model). */
+    fun dateOrderOf(column: Int): DateOrder = CsvBankFileReader.dateOrder(dataRows.map { it.getOrNull(column).orEmpty() })
+
+    /**
+     * Checks [layout] against every row: how many it reads, whether descriptions are text, and, with a
+     * balance column, whether each balance change equals the row's amount (which also proves the sign).
+     */
+    fun check(layout: CsvLayout): LayoutCheck {
+        if (!layout.fits(columnCount) || !layout.isComplete) return LayoutCheck(0, 1, false, false, null)
+        val core = listOfNotNull(layout.date, layout.description, layout.amount, layout.debit, layout.credit)
+        val reading = read(layout)
+        val ts = reading.transactions
+        val expected = dataRows.count { r -> r.any { it.isNotBlank() } } - reading.pending
+        val text = ts.isEmpty() || ts.count { t -> t.merchant.orEmpty().any(Char::isLetter) } * 2 >= ts.size
+        return LayoutCheck(ts.size, expected, text, core.size == core.toSet().size, balanceAgreement(reading))
+    }
+
+    /** Newest-first: balance(i) - balance(i+1) = amount(i). Oldest-first: balance(i+1) - balance(i) = amount(i+1). Best of both. */
+    private fun balanceAgreement(reading: Reading): Double? {
+        val rs = reading.rows.filter { it.second != null }
+        if (rs.size < 3) return null
+        val pairs = rs.zipWithNext()
+        fun share(test: (Pair<ImportedBankTransaction, Double?>, Pair<ImportedBankTransaction, Double?>) -> Boolean) =
+            pairs.count { (a, b) -> test(a, b) }.toDouble() / pairs.size
+        fun same(x: Double, y: Double) = abs(x - y) < 0.011
+        return maxOf(
+            share { a, b -> same(a.second!! - b.second!!, a.first.amount) },
+            share { a, b -> same(b.second!! - a.second!!, b.first.amount) },
+        )
+    }
 
     /** Identifies the bank's layout (its header names), so a confirmed layout can be found again. */
     val signature: String = if (headerRow >= 0) {
@@ -202,7 +258,11 @@ class CsvBankFile internal constructor(
  */
 class CsvBankFileReader {
 
-    fun open(bytes: ByteArray, fileName: String = "the file"): CsvBankFile {
+    /**
+     * Reads the rows and guesses the layout. With [requireGuess] (the default) a file whose columns the
+     * rules can't find is refused; without it, the file is returned with no guess so on-device AI can try.
+     */
+    fun open(bytes: ByteArray, fileName: String = "the file", requireGuess: Boolean = true): CsvBankFile {
         if (bytes.size >= 2 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()) {
             throw BankFileException("\"$fileName\" is an Excel file. Download it from your bank as CSV, or save it as CSV first.")
         }
@@ -214,10 +274,7 @@ class CsvBankFileReader {
         if (rows.size < 2) throw BankFileException("\"$fileName\" doesn't look like a bank's CSV download: it has fewer than 2 rows.")
         val headerRow = findHeader(rows)
         val guess = (if (headerRow >= 0) guessFromHeader(rows, headerRow) else null) ?: guessFromValues(rows, headerRow)
-            ?: throw BankFileException(
-                "No date and amount columns were found in \"$fileName\". On your bank's website, download " +
-                    "account activity as CSV, or as Quicken (.qfx) / OFX (.ofx).",
-            )
+        if (guess == null && requireGuess) throw BankFileException(noColumnsMessage(fileName))
         return CsvBankFile(fileName, rows, headerRow, guess)
     }
 
@@ -229,7 +286,22 @@ class CsvBankFileReader {
             val known = names.count { n -> ALL_HEADER_WORDS.any { it == n } }
             if (known >= 2 && names.any { it in DATE_HEADERS }) return i
         }
-        return -1
+        return unknownHeader(rows)
+    }
+
+    /**
+     * Headers in words the rules don't know ("Booked On", "Counterparty", a language other than English):
+     * a row of text only, as wide as the rows below it, right above the first row that has a date.
+     */
+    private fun unknownHeader(rows: List<List<String>>): Int {
+        val firstWithDate = (0 until minOf(rows.size, 31)).firstOrNull { i ->
+            rows[i].any { c -> DateOrder.entries.any { o -> date(c, o) != null } }
+        } ?: return -1
+        val i = firstWithDate - 1
+        if (i < 0) return -1
+        val cells = rows[i].filter { it.isNotBlank() }
+        val isText = cells.size >= 2 && cells.all { c -> c.any(Char::isLetter) && amount(c) == null }
+        return if (isText && rows[i].size >= rows[firstWithDate].size - 1) i else -1
     }
 
     private fun guessFromHeader(rows: List<List<String>>, headerRow: Int): CsvLayout? {
@@ -286,17 +358,6 @@ class CsvBankFileReader {
     private fun mostlyPositive(values: List<String>): Boolean {
         val amounts = values.mapNotNull(::amount).filter { it != 0.0 }
         return amounts.size >= 3 && amounts.count { it > 0 } > amounts.size * 0.6
-    }
-
-    private fun dateOrder(values: List<String>): DateOrder {
-        val parts = values.map { it.trim().substringBefore(' ').substringBefore('T') }
-            .mapNotNull { NUMERIC_DATE.matchEntire(it)?.groupValues }
-        if (parts.isEmpty()) return DateOrder.MDY
-        if (parts.any { it[1].length == 4 }) return DateOrder.YMD
-        return when {
-            parts.any { (it[1].toIntOrNull() ?: 0) > 12 } -> DateOrder.DMY
-            else -> DateOrder.MDY
-        }
     }
 
     // ---- CSV syntax ----
@@ -357,6 +418,21 @@ class CsvBankFileReader {
 
     companion object {
         private const val MAX_ROWS = 200_000
+
+        internal fun noColumnsMessage(fileName: String) =
+            "No date and amount columns were found in \"$fileName\". On your bank's website, download " +
+                "account activity as CSV, or as Quicken (.qfx) / OFX (.ofx)."
+
+        internal fun dateOrder(values: List<String>): DateOrder {
+            val parts = values.map { it.trim().substringBefore(' ').substringBefore('T') }
+                .mapNotNull { NUMERIC_DATE.matchEntire(it)?.groupValues }
+            if (parts.isEmpty()) return DateOrder.MDY
+            if (parts.any { it[1].length == 4 }) return DateOrder.YMD
+            return when {
+                parts.any { (it[1].toIntOrNull() ?: 0) > 12 } -> DateOrder.DMY
+                else -> DateOrder.MDY
+            }
+        }
 
         /** A header for matching: lower case, letters and digits only, single spaces ("Running Bal." -> "running bal"). */
         internal fun norm(s: String): String =

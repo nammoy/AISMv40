@@ -12,6 +12,7 @@ import com.app.aisheildme.namtran.tier2_vault.bankimport.TransactionKey
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankAccountType
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.ImportTargetRow
 import com.app.aisheildme.namtran.tier2_vault.data.repository.VaultUserRepository
+import com.app.aisheildme.namtran.tier3_negotiator.fileimport.CsvLayoutAdvisor
 import com.app.aisheildme.namtran.tier4_vendor.csv.CsvAccount
 import com.app.aisheildme.namtran.tier4_vendor.csv.CsvBankFile
 import com.app.aisheildme.namtran.tier4_vendor.csv.CsvBankFileReader
@@ -45,6 +46,7 @@ class BankImportViewModel @Inject constructor(
     private val importer: BankFileImporter,
     private val users: VaultUserRepository,
     private val layouts: CsvLayoutStore,
+    private val advisor: CsvLayoutAdvisor,
 ) : ViewModel() {
 
     /** Which account a CSV goes into: one already in the vault, or a new one the user describes. */
@@ -53,14 +55,26 @@ class BankImportViewModel @Inject constructor(
         data object New : Target
     }
 
+    /** Where the Columns step's layout came from. */
+    enum class LayoutSource {
+        /** Confirmed before for a file with the same header. */
+        REMEMBERED,
+        /** Suggested by Gemini Nano from the header and sample rows, checked against every row. */
+        AI,
+        /** The usual column names and value patterns. */
+        RULES,
+    }
+
     sealed interface Step {
         data object Choose : Step
-        data object Reading : Step
+        data class Reading(val message: String = "Reading the file on this phone…") : Step
         data class Columns(
             val file: CsvBankFile,
             val layout: CsvLayout,
-            /** The layout came from an earlier confirmed file of the same bank. */
-            val remembered: Boolean,
+            /** Where [layout] came from (it may since have been changed by the user). */
+            val source: LayoutSource,
+            /** Why on-device AI's suggestion wasn't used, when it wasn't (shown small). */
+            val sourceNote: String? = null,
             val targets: List<ImportTargetRow>,
             val target: Target?,
             val newType: BankAccountType = BankAccountType.CHECKING,
@@ -112,7 +126,7 @@ class BankImportViewModel @Inject constructor(
 
     fun onFileChosen(uri: Uri?) {
         if (uri == null) return
-        _step.value = Step.Reading
+        _step.value = Step.Reading()
         viewModelScope.launch {
             _step.value = try {
                 val (name, bytes) = withContext(Dispatchers.IO) { readBytes(uri) }
@@ -120,7 +134,7 @@ class BankImportViewModel @Inject constructor(
                     val draft = withContext(Dispatchers.Default) { OfxFileReader().read(bytes, name) }
                     review(name, draft, draft.institution.orEmpty())
                 } else {
-                    columns(withContext(Dispatchers.Default) { CsvBankFileReader().open(bytes, name) })
+                    columns(withContext(Dispatchers.Default) { CsvBankFileReader().open(bytes, name, requireGuess = false) })
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -132,15 +146,26 @@ class BankImportViewModel @Inject constructor(
         }
     }
 
+    /**
+     * The layout for the Columns step: the one confirmed before for this header, else on-device AI's
+     * suggestion (checked against every row), else the rules' guess. Nano isn't asked for a known header.
+     */
     private suspend fun columns(file: CsvBankFile): Step.Columns {
         val remembered = layouts.find(file.signature)?.takeIf { it.fits(file.columnCount) && file.read(it).transactions.isNotEmpty() }
-        val layout = remembered ?: file.guess
+        val (layout, source, note) = if (remembered != null) {
+            Triple(remembered, LayoutSource.REMEMBERED, null)
+        } else {
+            _step.value = Step.Reading("Working out the columns with on-device AI…")
+            val s = advisor.suggest(file)
+            val layout = s.layout ?: throw BankFileException(CsvBankFileReader.noColumnsMessage(file.fileName))
+            Triple(layout, if (s.source == CsvLayoutAdvisor.Source.AI) LayoutSource.AI else LayoutSource.RULES, s.note)
+        }
         val targets = users.currentUserId()?.let { importer.importTargets(it) }.orEmpty()
         // A card export that names the card: pick the vault account with those last 4.
         val hint = file.numberHint(layout)
         val match = hint?.let { h -> targets.filter { it.masked_account_number.endsWith(h) }.singleOrNull() }
         return Step.Columns(
-            file = file, layout = layout, remembered = remembered != null, targets = targets,
+            file = file, layout = layout, source = source, sourceNote = note, targets = targets,
             target = match?.let { Target.Existing(it) } ?: if (targets.isEmpty()) Target.New else null,
             newLast4 = hint.orEmpty(),
             newBank = CsvBankFileReader.institutionFromFileName(file.fileName).orEmpty(),
@@ -167,7 +192,7 @@ class BankImportViewModel @Inject constructor(
     fun confirmColumns() {
         val c = _step.value as? Step.Columns ?: return
         if (!c.ready) return
-        _step.value = Step.Reading
+        _step.value = Step.Reading()
         viewModelScope.launch {
             _step.value = try {
                 val (account, bank) = when (val t = c.target) {

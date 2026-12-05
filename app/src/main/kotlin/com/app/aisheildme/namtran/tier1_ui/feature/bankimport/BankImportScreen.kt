@@ -115,7 +115,7 @@ fun BankImportScreen(
         Box(Modifier.fillMaxSize().padding(padding)) {
             when (val s = step) {
                 Step.Choose -> ChooseFile(onChoose = choose)
-                Step.Reading -> Busy("Reading the file on this phone…")
+                is Step.Reading -> Busy(s.message)
                 Step.Saving -> Busy("Saving to your encrypted vault…")
                 is Step.Columns -> CsvColumns(
                     s,

@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.app.aisheildme.namtran.tier1_ui.feature.bankimport
 
 import androidx.compose.foundation.background
@@ -5,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,6 +38,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.app.aisheildme.namtran.tier1_ui.designsystem.AppColors
+import com.app.aisheildme.namtran.tier1_ui.feature.bankimport.BankImportViewModel.LayoutSource
 import com.app.aisheildme.namtran.tier1_ui.feature.bankimport.BankImportViewModel.Step
 import com.app.aisheildme.namtran.tier1_ui.feature.bankimport.BankImportViewModel.Target
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankAccountType
@@ -63,11 +67,20 @@ internal fun CsvColumns(
         Card {
             Text("\"${c.file.fileName}\" (CSV)", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
             Text(
-                if (c.remembered) "Columns are set the way you confirmed for this bank before. Check the preview below."
-                else "A CSV file is laid out differently by each bank. Check which column is which; it's remembered for next time.",
+                when (c.source) {
+                    LayoutSource.REMEMBERED -> "Columns are set the way you confirmed for this bank before. Check the preview below."
+                    LayoutSource.AI -> "On-device AI suggested which column is which, and every row was checked against it. " +
+                        "Check the preview below; once saved, it's remembered for next time."
+                    LayoutSource.RULES -> "A CSV file is laid out differently by each bank. Check which column is which; it's remembered for next time."
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 color = AppColors.BrandText,
             )
+            if (c.source == LayoutSource.AI) {
+                Text("Suggested by on-device AI · nothing left this phone", style = MaterialTheme.typography.labelSmall, color = AppColors.Success)
+            } else if (c.source == LayoutSource.RULES && c.sourceNote != null) {
+                Text("${c.sourceNote}; the usual column names were used.", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+            }
         }
 
         Section("Account")
@@ -82,7 +95,7 @@ internal fun CsvColumns(
             }
             Choice(selected = c.target == Target.New, text = "A new account", onClick = { onTarget(Target.New) })
             if (c.target == Target.New) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     NEW_TYPES.forEach { type ->
                         FilterChip(selected = c.newType == type, onClick = { onNewType(type) }, label = { Text(typeName(type)) })
                     }
@@ -120,7 +133,7 @@ internal fun CsvColumns(
         Card {
             ColumnPicker("Date", names, layout.date, optional = false) { onLayout(layout.copy(date = it!!)) }
             Text("Dates are written as", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 DateOrder.entries.forEach { o ->
                     FilterChip(selected = layout.dateOrder == o, onClick = { onLayout(layout.copy(dateOrder = o)) }, label = { Text(orderName(o)) })
                 }
@@ -140,7 +153,7 @@ internal fun CsvColumns(
             if (layout.oneAmountColumn) {
                 ColumnPicker("Amount", names, layout.amount, optional = false) { onLayout(layout.copy(amount = it)) }
                 Text("In this file, money spent is shown as", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(selected = !layout.moneyOutPositive, onClick = { onLayout(layout.copy(moneyOutPositive = false)) }, label = { Text("Negative (−25.00)") })
                     FilterChip(selected = layout.moneyOutPositive, onClick = { onLayout(layout.copy(moneyOutPositive = true)) }, label = { Text("Positive (25.00)") })
                 }
