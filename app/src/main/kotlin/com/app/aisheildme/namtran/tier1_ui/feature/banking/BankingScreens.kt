@@ -148,7 +148,7 @@ private fun TransactionLine(t: BankTransactionRow) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(t.description, style = MaterialTheme.typography.bodyMedium, color = AppColors.BrandText)
             Text(
-                t.transaction_date + kindLabel(t.transaction_type),
+                details(t),
                 style = MaterialTheme.typography.bodySmall,
                 color = AppColors.TextHint,
             )
@@ -168,6 +168,15 @@ private val BankAccountRow.title: String
 
 /** What a card owes shows negative ("-$139.90"), as in most finance apps; a short figure keeps "****1234" visible. */
 private fun balanceText(a: BankAccountRow): String = money(a.balance, currency = a.currency_code)
+
+/** "2026-11-28 · posted 2026-11-29 · Food & Drink · Sale": the bank's own words when its file gave them. */
+private fun details(t: BankTransactionRow): String = buildString {
+    append(t.transaction_date)
+    t.posted_date?.takeIf { it != t.transaction_date }?.let { append(" · posted ").append(it) }
+    t.bank_category?.let { append(" · ").append(it) }
+    val bankWord = t.bank_type?.takeIf { it.any(Char::isLowerCase) } // "Sale", "Return"; not OFX codes like "POS"
+    append(bankWord?.let { " · $it" } ?: kindLabel(t.transaction_type))
+}
 
 private fun kindLabel(type: BankTransactionType): String = when (type) {
     BankTransactionType.TRANSFER -> " · transfer"

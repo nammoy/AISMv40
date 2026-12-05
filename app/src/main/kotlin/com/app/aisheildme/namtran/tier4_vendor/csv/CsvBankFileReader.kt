@@ -24,8 +24,13 @@ enum class DateOrder { MDY, DMY, YMD }
  */
 @Serializable
 data class CsvLayout(
+    /** When it happened (a "Transaction Date"), or the only date the file has. */
     val date: Int,
     val description: Int,
+    /** A separate posted date ("Post Date"), when the file has both. */
+    val postDate: Int? = null,
+    /** The bank's own category ("Food & Drink"). */
+    val category: Int? = null,
     val amount: Int? = null,
     val debit: Int? = null,
     val credit: Int? = null,
@@ -44,7 +49,7 @@ data class CsvLayout(
     val isComplete: Boolean get() = amount != null || debit != null || credit != null
 
     fun fits(columns: Int): Boolean =
-        listOfNotNull(date, description, amount, debit, credit, balance, type, memo, status, number).all { it in 0 until columns }
+        listOfNotNull(date, description, postDate, category, amount, debit, credit, balance, type, memo, status, number).all { it in 0 until columns }
 }
 
 /** The account a CSV file belongs to: the file doesn't say, so the user picks or describes it. */
@@ -84,9 +89,12 @@ class CsvBankFile internal constructor(
         }
     }
 
-    /** The last 4 of the card or account number the file names most often, when it has such a column. */
+    /**
+     * The last 4 of the card or account number: the one a number column names most often, else the
+     * digits right after the bank's name in the file name ("Chase1214_Activity_20261204.csv" -> "1214").
+     */
     fun numberHint(layout: CsvLayout): String? {
-        val col = layout.number ?: return null
+        val col = layout.number ?: return FILE_NAME_NUMBER.find(fileName.substringAfterLast('/'))?.groupValues?.get(1)
         return dataRows.mapNotNull { r -> r.getOrNull(col)?.filter { it.isLetterOrDigit() }?.takeIf { it.length >= 4 }?.takeLast(4) }
             .groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
     }
@@ -102,6 +110,7 @@ class CsvBankFile internal constructor(
             fun cell(i: Int?) = i?.let { row.getOrNull(it)?.trim() }.orEmpty()
             if (layout.status != null && cell(layout.status).equals("pending", ignoreCase = true)) { pending++; continue }
             val date = CsvBankFileReader.date(cell(layout.date), layout.dateOrder)
+            val posted = layout.postDate?.let { CsvBankFileReader.date(cell(it), layout.dateOrder) }
             val amount = if (layout.oneAmountColumn) {
                 CsvBankFileReader.amount(cell(layout.amount))?.let { if (layout.moneyOutPositive) -it else it }
             } else {
@@ -114,13 +123,18 @@ class CsvBankFile internal constructor(
             val memo = BankTransactionRules.clean(cell(layout.memo)).takeIf { it.isNotEmpty() && !it.equals(name, ignoreCase = true) }
             val description = listOfNotNull(name, memo).joinToString(" · ")
             val rounded = Math.round(amount * 100) / 100.0
+            val bankType = cell(layout.type).ifEmpty { null }
             val t = ImportedBankTransaction(
-                externalId = ids.next("$date|$rounded|$description"),
+                // From the posted date when there is one, so the ID doesn't change with which date is shown as "the" date.
+                externalId = ids.next("${posted ?: date}|$rounded|$description"),
                 date = date,
-                type = BankTransactionRules.type(cell(layout.type).ifEmpty { null }, description, rounded),
+                type = BankTransactionRules.type(bankType, description, rounded),
                 description = description,
                 amount = rounded,
                 merchant = name,
+                postedDate = posted,
+                category = cell(layout.category).ifEmpty { null },
+                bankType = bankType,
             )
             out += t to layout.balance?.let { CsvBankFileReader.amount(cell(it)) }
         }
@@ -163,6 +177,10 @@ class CsvBankFile internal constructor(
             ),
             skipped = skipped,
         )
+    }
+
+    private companion object {
+        val FILE_NAME_NUMBER = Regex("""^[A-Za-z]{3,}(\d{4})(?:[_\-. ]|$)""")
     }
 
     class Reading internal constructor(
@@ -219,17 +237,23 @@ class CsvBankFileReader {
         fun find(words: List<String>, exclude: Set<Int> = emptySet()): Int? =
             words.firstNotNullOfOrNull { w -> names.indices.firstOrNull { names[it] == w && it !in exclude } }
 
-        val date = find(DATE_HEADERS) ?: return null
+        // Both a purchase date and a posted date: the purchase date is "the" date, the posted one is kept too.
+        val purchase = find(PURCHASE_DATE_HEADERS)
+        val posting = find(POSTED_DATE_HEADERS)
+        val date = (if (purchase != null && posting != null) purchase else find(DATE_HEADERS)) ?: return null
+        val postDate = posting?.takeIf { it != date }
         val amount = find(AMOUNT_HEADERS)
         val debit = if (amount == null) find(DEBIT_HEADERS) else null
         val credit = if (amount == null) find(CREDIT_HEADERS) else null
         if (amount == null && debit == null && credit == null) return null
-        val used = setOfNotNull(date, amount, debit, credit)
+        val used = setOfNotNull(date, postDate, amount, debit, credit)
         val description = find(DESCRIPTION_HEADERS, used) ?: return null
         val type = find(TYPE_HEADERS, used + description)
         val data = rows.drop(headerRow + 1)
         val layout = CsvLayout(
-            date = date, description = description, amount = amount, debit = debit, credit = credit,
+            date = date, description = description, postDate = postDate,
+            category = find(CATEGORY_HEADERS, used + description + listOfNotNull(type)),
+            amount = amount, debit = debit, credit = credit,
             balance = find(BALANCE_HEADERS, used), type = type,
             memo = find(MEMO_HEADERS, used + description + listOfNotNull(type)),
             status = find(STATUS_HEADERS, used), number = find(NUMBER_HEADERS, used),
@@ -343,6 +367,9 @@ class CsvBankFileReader {
             "posting date", "post date", "posted date", "date posted", "transaction date", "trans date",
             "date", "booking date", "value date", "effective date",
         )
+        private val PURCHASE_DATE_HEADERS = listOf("transaction date", "trans date", "date")
+        private val POSTED_DATE_HEADERS = listOf("posting date", "post date", "posted date", "date posted")
+        private val CATEGORY_HEADERS = listOf("category", "transaction category", "merchant category")
         private val DESCRIPTION_HEADERS = listOf(
             "description", "transaction description", "payee", "merchant", "merchant name", "name",
             "narrative", "details", "transaction details", "memo",
@@ -360,7 +387,7 @@ class CsvBankFileReader {
         private val STATUS_HEADERS = listOf("status", "transaction status")
         private val NUMBER_HEADERS = listOf("card no", "card number", "account number", "account")
         private val ALL_HEADER_WORDS = DATE_HEADERS + DESCRIPTION_HEADERS + AMOUNT_HEADERS + DEBIT_HEADERS + CREDIT_HEADERS +
-            BALANCE_HEADERS + TYPE_HEADERS + MEMO_HEADERS + STATUS_HEADERS + listOf("category", "check or slip", "check number", "reference")
+            BALANCE_HEADERS + TYPE_HEADERS + MEMO_HEADERS + STATUS_HEADERS + CATEGORY_HEADERS + listOf("check or slip", "check number", "reference")
 
         private val NUMERIC_DATE = Regex("""(\d{1,4})[-/.](\d{1,2})[-/.](\d{1,4})""")
         private val COMPACT_DATE = Regex("""(\d{4})(\d{2})(\d{2})""")

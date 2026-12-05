@@ -48,9 +48,16 @@ data class ImportedBankAccount(
 data class ImportedBankTransaction(
     /** The bank's ID for the transaction (OFX FITID), or one made from its contents when the file has none. */
     val externalId: String,
+    /** When it happened (the purchase date); the posted date when the file gives only that. */
     val date: String,
     val type: BankTransactionType,
     val description: String,
     val amount: Double,
     val merchant: String? = null,
+    /** When the bank posted it, when the file gives that separately. */
+    val postedDate: String? = null,
+    /** The bank's own category ("Food & Drink"), when the file has one. */
+    val category: String? = null,
+    /** The bank's own type word ("Sale", "Return", OFX "POS"); [type] is the vault's reading of it. */
+    val bankType: String? = null,
 )

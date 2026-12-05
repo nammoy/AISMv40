@@ -78,13 +78,46 @@ class CsvBankFileReaderTest {
             """.trimIndent(),
         )
         val g = f.guess
-        assertEquals(1, g.date) // the posted date, as OFX uses
+        assertEquals(0 to 1, g.date to g.postDate) // purchase date, and the posted date kept too
+        assertEquals(4, g.category)
         assertEquals(DateOrder.YMD, g.dateOrder)
         assertNull(g.amount)
         assertEquals(5 to 6, g.debit to g.credit)
         assertEquals("1234", f.numberHint(g))
         val amounts = f.read(g).transactions.associate { it.description to it.amount }
         assertEquals(mapOf("CORNER COFFEE" to -4.50, "CAPITAL ONE MOBILE PYMT" to 250.00, "FUEL STOP 22" to -38.17), amounts)
+    }
+
+    @Test fun chase_card_layout_keeps_both_dates_the_category_and_the_type_word() {
+        val f = open(
+            """
+            Transaction Date,Post Date,Description,Category,Type,Amount,Memo
+            11/28/2026,11/29/2026,CORNER COFFEE,Food & Drink,Sale,-4.50,
+            11/27/2026,11/27/2026,AUTOMATIC PAYMENT - THANK,,Payment,250.00,
+            11/25/2026,11/26/2026,HARDWARE BARN,Home,Sale,-38.17,
+            11/24/2026,11/25/2026,HARDWARE BARN,Home,Return,12.00,
+            """.trimIndent(),
+            name = "Harbor1214_Activity_20261204.csv",
+        )
+        val g = f.guess
+        assertEquals(listOf(0, 1, 2, 3, 4, 5, 6), listOf(g.date, g.postDate, g.description, g.category, g.type, g.amount, g.memo))
+        assertFalse(g.moneyOutPositive)
+        assertEquals("1214", f.numberHint(g)) // from the file name: no number column
+        val byDate = f.read(g).transactions.associateBy { it.date }
+        val coffee = byDate.getValue("2026-11-28")
+        assertEquals(Triple("2026-11-29", "Food & Drink", "Sale"), Triple(coffee.postedDate, coffee.category, coffee.bankType))
+        assertEquals(BankTransactionType.DEBIT, coffee.type)
+        assertEquals(BankTransactionType.PAYMENT, byDate.getValue("2026-11-27").type)
+        assertNull(byDate.getValue("2026-11-27").category)
+        assertEquals(BankTransactionType.CREDIT, byDate.getValue("2026-11-24").type) // a return is money back
+    }
+
+    @Test fun ids_come_from_the_posted_date_so_an_earlier_import_matches() {
+        val text = "Transaction Date,Post Date,Description,Amount\n11/28/2026,11/29/2026,CORNER COFFEE,-4.50\n11/27/2026,11/28/2026,BUS,-2.75\n"
+        val f = open(text)
+        // As the first 2.1b build read it: the post date as the only date.
+        val before = f.read(f.guess.copy(date = 1, postDate = null)).transactions.map { it.externalId }
+        assertEquals(before, f.read(f.guess).transactions.map { it.externalId })
     }
 
     @Test fun summary_lines_above_the_header_and_an_oldest_first_file() {

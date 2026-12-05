@@ -313,7 +313,7 @@ interface CommerceDao {
     /** The user's transactions on [from, to) (plain dates), newest first, with the account name. */
     @Query(
         """SELECT t.banking_transaction_id, t.bank_account_id, a.account_name, a.account_type,
-                  t.transaction_date, t.transaction_type, t.description, t.amount, t.merchant_name
+                  t.transaction_date, t.transaction_type, t.description, t.amount, t.merchant_name, t.posted_date, t.bank_category, t.bank_type
            FROM banking_transaction t
            JOIN bank_account a ON a.bank_account_id = t.bank_account_id
            WHERE a.user_id = :userId AND t.transaction_date >= :from AND t.transaction_date < :to
@@ -324,7 +324,7 @@ interface CommerceDao {
     /** One of the user's accounts: its latest [limit] transactions, newest first (the Banking screen). */
     @Query(
         """SELECT t.banking_transaction_id, t.bank_account_id, a.account_name, a.account_type,
-                  t.transaction_date, t.transaction_type, t.description, t.amount, t.merchant_name
+                  t.transaction_date, t.transaction_type, t.description, t.amount, t.merchant_name, t.posted_date, t.bank_category, t.bank_type
            FROM banking_transaction t
            JOIN bank_account a ON a.bank_account_id = t.bank_account_id
            WHERE a.user_id = :userId AND t.bank_account_id = :accountId
@@ -388,6 +388,26 @@ interface CommerceDao {
     )
     suspend fun transactionsBetween(accountIds: List<Long>, fromDate: String, toDate: String, excludeId: String): List<BankingTransactionEntity>
 
+    /**
+     * A transaction already in the vault, met again in a file that says more about it: fills only what
+     * it lacks (its posted date, which also moves its date to the purchase date; the bank's category and
+     * type word). Returns 1 when something was added, 0 when it had everything already.
+     */
+    @Query(
+        """UPDATE banking_transaction
+           SET transaction_date = CASE WHEN posted_date IS NULL AND :postedDate IS NOT NULL THEN :date ELSE transaction_date END,
+               posted_date = COALESCE(posted_date, :postedDate),
+               bank_category = COALESCE(bank_category, :category),
+               bank_type = COALESCE(bank_type, :bankType)
+           WHERE bank_account_id = :accountId AND external_transaction_id = :externalId
+             AND ((posted_date IS NULL AND :postedDate IS NOT NULL)
+               OR (bank_category IS NULL AND :category IS NOT NULL)
+               OR (bank_type IS NULL AND :bankType IS NOT NULL))""",
+    )
+    suspend fun fillTransactionDetails(
+        accountId: Long, externalId: String, date: String, postedDate: String?, category: String?, bankType: String?,
+    ): Int
+
     /** The user's open accounts a file can be added to (a CSV doesn't name its account); not the sample ones. */
     @Query(
         """SELECT a.bank_account_id, a.account_type, a.account_name, o.organization_name AS institution,
@@ -433,6 +453,9 @@ data class BankTransactionRow(
     val description: String,
     val amount: Double,
     val merchant_name: String?,
+    val posted_date: String? = null,
+    val bank_category: String? = null,
+    val bank_type: String? = null,
 )
 
 // =========================================================

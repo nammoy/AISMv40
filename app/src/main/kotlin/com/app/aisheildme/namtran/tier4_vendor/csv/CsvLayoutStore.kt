@@ -31,11 +31,19 @@ class CsvLayoutStore @Inject constructor(
 
     suspend fun find(signature: String): CsvLayout? {
         val prefs = context.csvLayouts.data.catch { if (it is IOException) emit(emptyPreferences()) else throw it }.first()
-        val text = prefs[stringPreferencesKey(signature)] ?: return null
+        val text = prefs[key(signature)] ?: return null
         return runCatching { json.decodeFromString(CsvLayout.serializer(), text) }.getOrNull()
     }
 
     suspend fun save(signature: String, layout: CsvLayout) {
-        context.csvLayouts.edit { it[stringPreferencesKey(signature)] = json.encodeToString(CsvLayout.serializer(), layout) }
+        context.csvLayouts.edit { it[key(signature)] = json.encodeToString(CsvLayout.serializer(), layout) }
+    }
+
+    /** Versioned: a layout confirmed before a release that reads more columns is guessed afresh once. */
+    private fun key(signature: String) = stringPreferencesKey("$VERSION|$signature")
+
+    private companion object {
+        /** 2: posted date and category columns. */
+        const val VERSION = 2
     }
 }

@@ -307,10 +307,14 @@ private fun Done(done: Step.Done, onAskAgent: () -> Unit, onAnother: () -> Unit,
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.height(24.dp))
         Icon(Icons.Default.CheckCircle, contentDescription = null, tint = AppColors.Success, modifier = Modifier.size(56.dp))
-        Text(if (r.transactions > 0 || r.accountsAdded > 0) "Saved to your vault" else "Nothing new to save", style = MaterialTheme.typography.titleMedium, color = AppColors.BrandText)
+        Text(if (r.transactions > 0 || r.accountsAdded > 0 || r.detailsAdded > 0) "Saved to your vault" else "Nothing new to save", style = MaterialTheme.typography.titleMedium, color = AppColors.BrandText)
         Text("${done.bankName}: " + r.toString().replaceFirstChar { it.uppercase() } + ".", style = MaterialTheme.typography.bodyMedium, color = AppColors.BrandText)
         if (r.alreadyInVault > 0) {
             Text("${r.alreadyInVault} were already in your vault and weren't added again.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+        }
+        if (r.detailsAdded > 0) {
+            val n = r.detailsAdded
+            Text("Added the posted date, category or type to ${if (n == 1) "1 transaction" else "$n transactions"} already in your vault.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
         }
         if (r.skippedAsDuplicates > 0) {
             val n = r.skippedAsDuplicates

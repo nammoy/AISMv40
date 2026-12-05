@@ -89,11 +89,12 @@ import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.VendorConnecti
  *  6  local_account: on-device sign-in (password / PIN hashes), replacing the server login
  *  7  negotiator_task: Tier 3 (AI Negotiator) task state, so a task survives process death
  *  8  conversation_history, execution_log; consent_rule.agent_code (agent framework step 2.0e)
+ *  9  banking_transaction.bank_category, bank_type: the bank's own category and type words (bank file import)
  *
  * File name is kept as "checkin_history.db" so existing installs upgrade in place.
  */
 @Database(
-    version = 8,
+    version = 9,
     exportSchema = true,
     entities = [
         CheckInSummaryEntity::class,
@@ -174,6 +175,7 @@ import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.VendorConnecti
         AutoMigration(from = 5, to = 6, spec = AppDatabase.VaultExtrasSpec::class),
         AutoMigration(from = 6, to = 7, spec = AppDatabase.VaultExtrasSpec::class),
         AutoMigration(from = 7, to = 8, spec = AppDatabase.VaultExtrasSpec::class),
+        AutoMigration(from = 8, to = 9, spec = AppDatabase.VaultExtrasSpec::class),
     ],
 )
 abstract class AppDatabase : RoomDatabase() {

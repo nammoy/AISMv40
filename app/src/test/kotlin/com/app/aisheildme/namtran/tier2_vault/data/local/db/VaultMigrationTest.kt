@@ -125,6 +125,31 @@ class VaultMigrationTest {
         }
     }
 
+    @Test
+    fun migrate8To9_keepsBankTransactionsAndAddsTheBanksWords() {
+        helper.createDatabase(dbName, 8).use { db ->
+            db.execSQL("INSERT INTO individual_user (user_id, first_name, last_name) VALUES (1, 'Ada', 'Lovelace')")
+            db.execSQL("INSERT INTO organization (organization_id, organization_name, organization_type) VALUES (1, 'Harbor', 'BANK')")
+            db.execSQL(
+                """INSERT INTO bank_account (bank_account_id, user_id, organization_id, account_type, masked_account_number)
+                   VALUES (1, 1, 1, 'CREDIT_CARD', '****1214')""",
+            )
+            db.execSQL(
+                """INSERT INTO banking_transaction (bank_account_id, transaction_date, transaction_type, description, amount, external_transaction_id)
+                   VALUES (1, '2026-11-29', 'DEBIT', 'CORNER COFFEE', -4.5, 'csv:abc')""",
+            )
+        }
+        helper.runMigrationsAndValidate(dbName, 9, true).use { db ->
+            db.query("SELECT description, bank_category, bank_type, posted_date FROM banking_transaction").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals("CORNER COFFEE", c.getString(0))
+                assertTrue(c.isNull(1) && c.isNull(2) && c.isNull(3))
+            }
+            db.execSQL("UPDATE banking_transaction SET bank_category = 'Food & Drink', bank_type = 'Sale'")
+            assertEquals(1, count(db, "SELECT COUNT(*) FROM banking_transaction WHERE bank_category = 'Food & Drink'"))
+        }
+    }
+
     private fun assertRejected(db: SupportSQLiteDatabase, sql: String) {
         try {
             db.execSQL(sql)
@@ -161,7 +186,7 @@ class VaultMigrationTest {
     }
 
     companion object {
-        const val LATEST = 8
+        const val LATEST = 9
 
         val SEED_TABLES = listOf(
             "fhir_resource_type", "credit_bureau", "credit_score_model", "credit_account_type",

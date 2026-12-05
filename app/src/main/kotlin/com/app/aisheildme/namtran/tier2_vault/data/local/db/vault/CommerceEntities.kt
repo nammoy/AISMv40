@@ -170,6 +170,10 @@ data class BankingTransactionEntity(
     @ColumnInfo(defaultValue = "'USD'") val currency_code: String = "USD",
     val merchant_name: String? = null,
     val external_transaction_id: String? = null,
+    /** The bank's own category for it, as its file gives it ("Food & Drink"); v9. */
+    val bank_category: String? = null,
+    /** The bank's own word for its kind ("Sale", "Return", OFX "POS"); [transaction_type] is the vault's; v9. */
+    val bank_type: String? = null,
 )
 
 // =========================================================

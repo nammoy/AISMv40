@@ -124,17 +124,20 @@ class OfxFileReader {
 
         fun transaction(t: OfxNode) {
             val amount = t.text("TRNAMT")?.let(::amount) ?: return
-            val date = date(t.text("DTPOSTED")) ?: date(t.text("DTUSER")) ?: return
+            val posted = date(t.text("DTPOSTED"))
+            val used = date(t.text("DTUSER"))
+            val date = used ?: posted ?: return
             val name = (t.text("NAME") ?: t.child("PAYEE")?.text("NAME"))?.let(::clean)
             val memo = t.text("MEMO")?.let(::clean)?.takeIf { it.isNotEmpty() && !it.equals(name, ignoreCase = true) }
             val trnType = t.text("TRNTYPE")?.uppercase()
             val description = listOfNotNull(name, memo).joinToString(" · ").ifEmpty { trnType?.lowercase() ?: "Transaction" }
             // No bank ID: one made from the contents.
             val id = t.text("FITID")?.takeIf { it.isNotBlank() }
-                ?: madeIds.next("$date|$amount|$name|$memo|${t.text("CHECKNUM")}")
+                ?: madeIds.next("${posted ?: date}|$amount|$name|$memo|${t.text("CHECKNUM")}")
             transactions[id] = ImportedBankTransaction(
                 externalId = id, date = date, type = BankTransactionRules.type(trnType, description, amount),
                 description = description, amount = amount, merchant = name,
+                postedDate = posted?.takeIf { used != null }, bankType = trnType,
             )
         }
 

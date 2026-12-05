@@ -39,6 +39,8 @@ class BankFileImporter @Inject constructor(
         val balancesMatched: Int = 0,
         /** Possible duplicates the user left unticked, so not saved. */
         val skippedAsDuplicates: Int = 0,
+        /** Transactions already in the vault that got details they lacked (posted date, category, type). */
+        val detailsAdded: Int = 0,
     ) {
         override fun toString(): String {
             val accounts = listOfNotNull(
@@ -113,7 +115,12 @@ class BankFileImporter @Inject constructor(
             val known = commerce.externalTransactionIds(accountId).toHashSet()
             var addedSum = 0.0
             for (t in account.transactions) {
-                if (t.externalId in known) { result = result.copy(alreadyInVault = result.alreadyInVault + 1); continue }
+                if (t.externalId in known) {
+                    val filled = if (t.externalId == BALANCE_ADJUSTMENT) 0
+                    else commerce.fillTransactionDetails(accountId, t.externalId, t.date, t.postedDate, t.category, t.bankType)
+                    result = result.copy(alreadyInVault = result.alreadyInVault + 1, detailsAdded = result.detailsAdded + filled)
+                    continue
+                }
                 if (TransactionKey(account.key, t.externalId) in skip) { result = result.copy(skippedAsDuplicates = result.skippedAsDuplicates + 1); continue }
                 known += t.externalId
                 commerce.insertBankTransaction(
@@ -121,6 +128,7 @@ class BankFileImporter @Inject constructor(
                         bank_account_id = accountId, transaction_date = t.date, transaction_type = t.type,
                         description = t.description, amount = t.amount, currency_code = account.currency,
                         merchant_name = t.merchant, external_transaction_id = t.externalId,
+                        posted_date = t.postedDate, bank_category = t.category, bank_type = t.bankType,
                     ),
                 )
                 addedSum += t.amount

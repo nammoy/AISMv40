@@ -340,6 +340,33 @@ class BankFileImportTest {
         assertEquals("Credit card ****4321" to -194.04, account.account_name to Math.round(account.balance * 100) / 100.0)
     }
 
+    @Test fun importing_again_fills_in_the_posted_date_category_and_type_of_transactions_already_saved() = runTest {
+        val f = CsvBankFileReader().open(
+            """
+            Transaction Date,Post Date,Description,Category,Type,Amount,Memo
+            11/28/2026,11/29/2026,CORNER COFFEE,Food & Drink,Sale,-4.50,
+            11/25/2026,11/26/2026,HARDWARE BARN,Home,Sale,-38.17,
+            """.trimIndent().toByteArray(),
+            "Harbor1214_Activity_20261204.csv",
+        )
+        val account = CsvAccount(BankAccountType.CREDIT_CARD, "1214")
+        // The first 2.1b build: post date as the date, no category or type kept.
+        val old = f.toDraft(f.guess.copy(date = 1, postDate = null, category = null, type = null), account)
+        import(old, bankName = "Chase")
+
+        val result = import(f.toDraft(f.guess, account), bankName = "Chase")
+        assertEquals(0, result.transactions)
+        assertEquals(2, result.alreadyInVault)
+        assertEquals(2, result.detailsAdded)
+        val card = db.commerceDao().bankAccounts(userId).single()
+        val rows = db.commerceDao().accountTransactions(userId, card.bank_account_id, 10)
+        val coffee = rows.single { it.description == "CORNER COFFEE" }
+        assertEquals(listOf("2026-11-28", "2026-11-29", "Food & Drink", "Sale"), listOf(coffee.transaction_date, coffee.posted_date, coffee.bank_category, coffee.bank_type))
+
+        // A third time there is nothing left to add.
+        assertEquals(0, import(f.toDraft(f.guess, account), bankName = "Chase").detailsAdded)
+    }
+
     // ---- The Banking agent answers from the import ----
 
     private val agent by lazy { GenericAgent(RealSeed.catalog, RealSeed.catalog.agent("BANKING")!!, BankingTools.all(RoomBankingVault(db.commerceDao()), clock)) }

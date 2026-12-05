@@ -125,7 +125,11 @@ internal fun CsvColumns(
                     FilterChip(selected = layout.dateOrder == o, onClick = { onLayout(layout.copy(dateOrder = o)) }, label = { Text(orderName(o)) })
                 }
             }
+            ColumnPicker("Posted date", names, layout.postDate, optional = true) { onLayout(layout.copy(postDate = it)) }
             ColumnPicker("Description", names, layout.description, optional = false) { onLayout(layout.copy(description = it!!)) }
+            ColumnPicker("Category", names, layout.category, optional = true) { onLayout(layout.copy(category = it)) }
+            ColumnPicker("Type", names, layout.type, optional = true) { onLayout(layout.copy(type = it)) }
+            ColumnPicker("Memo", names, layout.memo, optional = true) { onLayout(layout.copy(memo = it)) }
 
             Choice(selected = layout.oneAmountColumn, text = "One amount column", onClick = {
                 if (!layout.oneAmountColumn) onLayout(layout.copy(amount = layout.debit ?: layout.credit ?: 0, debit = null, credit = null))
@@ -155,12 +159,18 @@ internal fun CsvColumns(
                 Text("No rows can be read with these columns.", style = MaterialTheme.typography.bodyMedium, color = AppColors.Error)
             }
             newest.forEach { t ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(t.date, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
-                    Text(t.description, style = MaterialTheme.typography.bodySmall, color = AppColors.BrandText, maxLines = 1,
-                        overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    Text(signed(t.amount), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold,
-                        color = if (t.amount < 0) AppColors.BrandText else AppColors.Success)
+                Column {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(t.date, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                        Text(t.description, style = MaterialTheme.typography.bodySmall, color = AppColors.BrandText, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Text(signed(t.amount), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold,
+                            color = if (t.amount < 0) AppColors.BrandText else AppColors.Success)
+                    }
+                    val extra = listOfNotNull(t.postedDate?.let { "posted $it" }, t.category, t.bankType)
+                    if (extra.isNotEmpty()) {
+                        Text(extra.joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                    }
                 }
             }
             val n = r.transactions.size
