@@ -1,5 +1,6 @@
 package com.app.aisheildme.namtran.tier2_vault.bankimport
 
+import com.app.aisheildme.namtran.tier1_ui.feature.bankimport.BankFileIds
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.AppDatabase
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.newVaultDb
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.AiDecision
@@ -20,6 +21,7 @@ import com.app.aisheildme.namtran.tier3_negotiator.router.TestIntents.Banking
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.ImportTargetRow
 import com.app.aisheildme.namtran.tier4_vendor.csv.CsvAccount
 import com.app.aisheildme.namtran.tier4_vendor.csv.CsvBankFileReader
+import com.app.aisheildme.namtran.tier4_vendor.csv.CsvLayoutStore
 import com.app.aisheildme.namtran.tier4_vendor.ofx.BankFileException
 import com.app.aisheildme.namtran.tier4_vendor.ofx.OfxFileReader
 import kotlinx.coroutines.test.runTest
@@ -33,6 +35,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.time.Clock
 import java.time.Instant
@@ -455,6 +458,77 @@ class BankFileImportTest {
         val ids = mutableListOf<String>()
         db.openHelper.readableDatabase.query("SELECT external_transaction_id FROM banking_transaction WHERE description = 'SQ *BLUEWAVE' AND amount = -29.99").use { c -> while (c.moveToNext()) ids += c.getString(0) }
         assertEquals(listOf("CC-2004"), ids)
+    }
+
+    // ---- Undoing a file imported into the wrong account ----
+
+    private suspend fun account(type: BankAccountType) = db.commerceDao().bankAccounts(userId).single { it.account_type == type }
+    private suspend fun rowsIn(accountId: Long) = db.commerceDao().accountTransactions(userId, accountId, limit = 500)
+    private fun cardCsvIds() = csv("demo-card.csv").let { f -> f.read(f.guess).transactions.map { it.externalId } }
+
+    @Test fun a_card_csv_imported_into_checking_by_mistake_is_taken_out_and_the_balance_kept() = runTest {
+        import(bank)
+        val checking = BankFileImporter(db).importTargets(userId).single { it.account_type == BankAccountType.CHECKING }
+        val f = csv("demo-card.csv")
+        import(f.toDraft(f.guess, CsvAccount(checking.account_type, "6789", checking.currency_code)), bankName = checking.institution)
+        val id = checking.bank_account_id
+        assertEquals(11, rowsIn(id).size) // 6 + adjustment + the card's 4
+        val cardBefore = rowsIn(account(BankAccountType.CREDIT_CARD).bank_account_id)
+
+        val importer = BankFileImporter(db)
+        val fileIds = cardCsvIds() + BankFileImporter.BALANCE_ADJUSTMENT // never removed, even if asked
+        val preview = importer.removalPreview(userId, id, fileIds)
+        assertEquals(Triple(4, 4, true), Triple(preview.inFile, preview.found, preview.balanceKept))
+        assertEquals("The preview changes nothing", 11, rowsIn(id).size)
+
+        assertEquals(preview, importer.removeFileTransactions(userId, id, fileIds))
+        val left = rowsIn(id)
+        assertEquals(7, left.size)
+        assertTrue(left.any { it.description == BankFileImporter.ADJUSTMENT_DESCRIPTION })
+        assertEquals(5081.21, account(BankAccountType.CHECKING).balance, 0.001)
+        assertEquals("The card account isn't touched", cardBefore, rowsIn(account(BankAccountType.CREDIT_CARD).bank_account_id))
+
+        assertEquals("Removing again finds nothing", 0, importer.removeFileTransactions(userId, id, fileIds).found)
+    }
+
+    @Test fun without_an_adjustment_row_the_balance_drops_by_what_is_removed() = runTest {
+        val f = csv("demo-card.csv")
+        import(f.toDraft(f.guess, CsvAccount(BankAccountType.CREDIT_CARD, "4321")), bankName = "Harbor Community Bank")
+        val card = account(BankAccountType.CREDIT_CARD)
+        val done = BankFileImporter(db).removeFileTransactions(userId, card.bank_account_id, cardCsvIds())
+        assertEquals(4, done.found)
+        assertFalse(done.balanceKept)
+        assertEquals(Math.round(card.balance * 100) / 100.0, done.amount, 0.001)
+        assertEquals(0.0, account(BankAccountType.CREDIT_CARD).balance, 0.001)
+    }
+
+    @Test fun only_the_named_account_of_its_owner_is_touched() = runTest {
+        import(bank)
+        val checkingIds = bank.accounts[0].transactions.map { it.externalId }
+        val importer = BankFileImporter(db)
+        assertEquals(0, importer.removeFileTransactions(userId, account(BankAccountType.CREDIT_CARD).bank_account_id, checkingIds).found)
+        assertEquals(-97.40, account(BankAccountType.CREDIT_CARD).balance, 0.001)
+
+        val stranger = db.coreDao().insertUser(IndividualUserEntity(first_name = "Eve", last_name = "Other"))
+        try {
+            importer.removeFileTransactions(stranger, account(BankAccountType.CHECKING).bank_account_id, checkingIds)
+            fail("Expected IllegalArgumentException")
+        } catch (_: IllegalArgumentException) {
+        }
+        assertEquals(7, rowsIn(account(BankAccountType.CHECKING).bank_account_id).size)
+    }
+
+    @Test fun picking_the_same_file_again_gives_the_ids_the_import_gave() = runTest {
+        val app = RuntimeEnvironment.getApplication()
+        val ids = BankFileIds(app, CsvLayoutStore(app))
+        assertEquals(card.transactions.map { it.externalId }, ids.idsIn("demo-bank.qfx", file("demo-bank.qfx"), "****4321"))
+        assertEquals(cardCsvIds(), ids.idsIn("demo-card.csv", javaClass.getResource("/csv/demo-card.csv")!!.readBytes(), "****6789"))
+        try {
+            ids.idsIn("demo-bank.qfx", file("demo-bank.qfx"), "****0000")
+            fail("Expected BankFileException")
+        } catch (e: BankFileException) {
+            assertTrue(e.message!!, e.message!!.contains("none is ****0000"))
+        }
     }
 
     // ---- The Banking agent answers from the import ----

@@ -376,6 +376,25 @@ interface CommerceDao {
     )
     suspend fun lastTransactionDate(accountId: Long, excludeId: String): String?
 
+    // ---- Undo a file import (BankFileImporter.removeFileTransactions) ----
+
+    /** The account's "****1234", or null when it isn't one of the user's accounts. */
+    @Query("SELECT masked_account_number FROM bank_account WHERE user_id = :userId AND bank_account_id = :accountId")
+    suspend fun maskedNumberOf(userId: Long, accountId: Long): String?
+
+    @Query("SELECT COALESCE(SUM(amount), 0) FROM banking_transaction WHERE bank_account_id = :accountId AND external_transaction_id IN (:ids)")
+    suspend fun sumByExternalIds(accountId: Long, ids: List<String>): Double
+
+    @Query("DELETE FROM banking_transaction WHERE bank_account_id = :accountId AND external_transaction_id IN (:ids)")
+    suspend fun deleteByExternalIds(accountId: Long, ids: List<String>): Int
+
+    /** Adds [delta] to the account's balance-adjustment row; 0 when it has none. */
+    @Query(
+        """UPDATE banking_transaction SET amount = ROUND(amount + :delta, 2)
+           WHERE bank_account_id = :accountId AND external_transaction_id = :adjustmentId""",
+    )
+    suspend fun shiftAdjustment(accountId: Long, adjustmentId: String, delta: Double): Int
+
     /** The user's accounts with this "****1234", at any bank (the possible-duplicate check). */
     @Query("SELECT bank_account_id FROM bank_account WHERE user_id = :userId AND masked_account_number = :maskedNumber")
     suspend fun bankAccountIdsByNumber(userId: Long, maskedNumber: String): List<Long>

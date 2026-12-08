@@ -1,20 +1,26 @@
 package com.app.aisheildme.namtran.tier1_ui.feature.banking
 
+import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
+import com.app.aisheildme.namtran.tier1_ui.feature.bankimport.BankFileIds
 import com.app.aisheildme.namtran.tier1_ui.navigation.BankAccountRoute
+import com.app.aisheildme.namtran.tier2_vault.bankimport.BankFileImporter
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankAccountRow
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankTransactionRow
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.CommerceDao
 import com.app.aisheildme.namtran.tier2_vault.data.repository.VaultUserRepository
+import com.app.aisheildme.namtran.tier4_vendor.ofx.BankFileException
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 /** What a vault list screen shows. */
@@ -48,12 +54,25 @@ class BankingViewModel @Inject constructor(
     }
 }
 
+/**
+ * Undoing a file import into this account: the user picks the same file again, the phone works out
+ * the transaction IDs it gave, shows what would go, and removes them only after a yes.
+ */
+sealed interface FileRemoval {
+    data object Idle : FileRemoval
+    data object Reading : FileRemoval
+    data class Confirm(val fileName: String, val ids: List<String>, val removal: BankFileImporter.Removal) : FileRemoval
+    data class Message(val title: String, val text: String) : FileRemoval
+}
+
 /** One account's latest transactions. */
 @HiltViewModel
 class BankAccountViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val commerce: CommerceDao,
     private val users: VaultUserRepository,
+    private val importer: BankFileImporter,
+    private val fileIds: BankFileIds,
 ) : ViewModel() {
 
     val route: BankAccountRoute = savedStateHandle.toRoute()
@@ -61,13 +80,75 @@ class BankAccountViewModel @Inject constructor(
     private val _transactions = MutableStateFlow<VaultList<BankTransactionRow>>(VaultList.Loading)
     val transactions: StateFlow<VaultList<BankTransactionRow>> = _transactions.asStateFlow()
 
+    private val _removal = MutableStateFlow<FileRemoval>(FileRemoval.Idle)
+    val removal: StateFlow<FileRemoval> = _removal.asStateFlow()
+
     init {
+        reload()
+    }
+
+    private fun reload() {
         viewModelScope.launch {
             _transactions.value = load {
                 val userId = users.currentUserId() ?: return@load VaultList.Problem("Please sign in first.")
                 VaultList.Ready(commerce.accountTransactions(userId, route.accountId, LIMIT))
             }
         }
+    }
+
+    /** The file the user picked to take out of this account; null when the picker was cancelled. */
+    fun onRemoveFileChosen(uri: Uri?) {
+        if (uri == null) return
+        _removal.value = FileRemoval.Reading
+        viewModelScope.launch {
+            _removal.value = try {
+                val userId = users.currentUserId() ?: throw BankFileException("Please sign in first.")
+                val masked = importer.maskedNumberOf(userId, route.accountId)
+                    ?: throw BankFileException("This account isn't in your vault any more.")
+                val (name, ids) = withContext(Dispatchers.IO) { fileIds.read(uri, masked) }
+                val preview = importer.removalPreview(userId, route.accountId, ids)
+                if (preview.found == 0) {
+                    FileRemoval.Message(
+                        "Nothing to remove",
+                        "None of the ${preview.inFile} transactions in \"$name\" are in this account.",
+                    )
+                } else {
+                    FileRemoval.Confirm(name, ids, preview)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: BankFileException) {
+                FileRemoval.Message("Couldn't read the file", e.message ?: "The file couldn't be read.")
+            } catch (e: Exception) {
+                FileRemoval.Message("Couldn't read the file", e.message ?: e.javaClass.simpleName)
+            }
+        }
+    }
+
+    fun confirmRemoval() {
+        val confirm = _removal.value as? FileRemoval.Confirm ?: return
+        _removal.value = FileRemoval.Reading
+        viewModelScope.launch {
+            _removal.value = try {
+                val userId = users.currentUserId() ?: throw BankFileException("Please sign in first.")
+                val done = importer.removeFileTransactions(userId, route.accountId, confirm.ids)
+                reload()
+                FileRemoval.Message(
+                    "Removed",
+                    "${done.found} transaction${if (done.found == 1) "" else "s"} from \"${confirm.fileName}\" " +
+                        "removed from this account." +
+                        if (done.balanceKept) " The balance wasn't changed." else "",
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                FileRemoval.Message("Nothing was removed", e.message ?: e.javaClass.simpleName)
+            }
+        }
+    }
+
+    fun dismissRemoval() {
+        _removal.value = FileRemoval.Idle
     }
 
     companion object {

@@ -2,7 +2,6 @@ package com.app.aisheildme.namtran.tier1_ui.feature.bankimport
 
 import android.content.Context
 import android.net.Uri
-import android.provider.OpenableColumns
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.app.aisheildme.namtran.tier2_vault.bankimport.BankFileImporter
@@ -325,27 +324,5 @@ class BankImportViewModel @Inject constructor(
         _step.value = Step.Choose
     }
 
-    /** An OFX file (.ofx, .qfx, .qbo) has an <OFX> element near the top, after its headers. */
-    private fun isOfx(bytes: ByteArray): Boolean =
-        String(bytes, 0, minOf(bytes.size, 4096), Charsets.ISO_8859_1).contains("<OFX", ignoreCase = true)
-
-    private fun readBytes(uri: Uri): Pair<String, ByteArray> {
-        var name = "the file"
-        var size = -1L
-        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
-            if (c.moveToFirst()) {
-                c.getString(0)?.let { name = it }
-                if (!c.isNull(1)) size = c.getLong(1)
-            }
-        }
-        if (size > MAX_BYTES) throw BankFileException("\"$name\" is larger than ${MAX_BYTES / 1_000_000} MB. Download a shorter date range from your bank.")
-        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-            ?: throw BankFileException("\"$name\" couldn't be opened.")
-        if (bytes.size > MAX_BYTES) throw BankFileException("\"$name\" is larger than ${MAX_BYTES / 1_000_000} MB.")
-        return name to bytes
-    }
-
-    private companion object {
-        const val MAX_BYTES = 25_000_000L
-    }
+    private fun readBytes(uri: Uri): Pair<String, ByteArray> = readPickedFile(context, uri)
 }

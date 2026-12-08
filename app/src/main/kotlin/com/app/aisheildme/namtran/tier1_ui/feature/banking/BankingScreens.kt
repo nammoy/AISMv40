@@ -1,5 +1,7 @@
 package com.app.aisheildme.namtran.tier1_ui.feature.banking
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -9,10 +11,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -23,6 +27,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.app.aisheildme.namtran.tier1_ui.designsystem.AppColors
+import com.app.aisheildme.namtran.tier1_ui.designsystem.component.ConfirmDialog
 import com.app.aisheildme.namtran.tier1_ui.designsystem.component.EmptyState
 import com.app.aisheildme.namtran.tier1_ui.designsystem.component.FullScreenLoader
 import com.app.aisheildme.namtran.tier1_ui.designsystem.component.RecordRow
@@ -104,6 +109,10 @@ fun BankAccountScreen(
     viewModel: BankAccountViewModel = hiltViewModel(),
 ) {
     val transactions by viewModel.transactions.collectAsStateWithLifecycle()
+    val removal by viewModel.removal.collectAsStateWithLifecycle()
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { viewModel.onRemoveFileChosen(it) }
+
+    RemovalDialog(removal, onConfirm = viewModel::confirmRemoval, onDismiss = viewModel::dismissRemoval)
 
     Scaffold(
         topBar = { SimpleAppBar(title = viewModel.route.title, onBack = onBack) },
@@ -119,6 +128,14 @@ fun BankAccountScreen(
                     modifier = Modifier.fillMaxSize().padding(padding),
                     contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp),
                 ) {
+                    item {
+                        SettingsRow(
+                            title = if (removal == FileRemoval.Reading) "Reading the file…" else "Remove a file's transactions",
+                            subtitle = "Imported a file into the wrong account? Pick the same file to take its transactions out",
+                            onClick = { if (removal != FileRemoval.Reading) picker.launch(arrayOf("*/*")) },
+                            modifier = Modifier.padding(bottom = 8.dp),
+                        )
+                    }
                     if (s.items.size == BankAccountViewModel.LIMIT) {
                         item {
                             Text(
@@ -136,6 +153,38 @@ fun BankAccountScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun RemovalDialog(state: FileRemoval, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    when (state) {
+        is FileRemoval.Confirm -> {
+            val r = state.removal
+            val count = "${r.found} transaction${if (r.found == 1) "" else "s"}"
+            val notHere = if (r.found < r.inFile) " ${r.inFile - r.found} of the file's ${r.inFile} aren't in this account." else ""
+            val balance = if (r.balanceKept) {
+                "The balance stays as it is. If that import changed it, import this account's newest file again to reset it."
+            } else {
+                "The balance changes by ${money(-r.amount, signed = true)}."
+            }
+            ConfirmDialog(
+                title = "Remove $count?",
+                message = "$count from \"${state.fileName}\", ${money(r.amount, signed = true)} in all, will be removed " +
+                    "from this account.$notHere Other accounts aren't touched. $balance",
+                confirmText = "Remove",
+                onConfirm = onConfirm,
+                onDismiss = onDismiss,
+            )
+        }
+        is FileRemoval.Message -> AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text(state.title, fontWeight = FontWeight.Bold) },
+            text = { Text(state.text) },
+            confirmButton = { TextButton(onClick = onDismiss) { Text("OK", color = AppColors.BrandBlue) } },
+            containerColor = AppColors.LightSurface,
+        )
+        FileRemoval.Idle, FileRemoval.Reading -> Unit
     }
 }
 

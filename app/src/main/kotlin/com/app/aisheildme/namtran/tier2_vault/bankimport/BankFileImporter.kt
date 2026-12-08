@@ -194,7 +194,65 @@ class BankFileImporter @Inject constructor(
         result
     }
 
+    /** What removing a file's transactions from one account would do, or did. */
+    data class Removal(
+        /** Transactions in the file. */
+        val inFile: Int,
+        /** Of those, the ones in the account (what is removed). */
+        val found: Int,
+        /** Their sum (signed, as in the vault). */
+        val amount: Double,
+        /** True when the account's balance stays as it was (its adjustment row takes [amount]). */
+        val balanceKept: Boolean,
+    )
+
+    /**
+     * The account's "****1234" when [accountId] is one of [userId]'s accounts, else null: which
+     * account of a multi-account OFX file is meant.
+     */
+    suspend fun maskedNumberOf(userId: Long, accountId: Long): String? = db.commerceDao().maskedNumberOf(userId, accountId)
+
+    /** What [removeFileTransactions] would remove; changes nothing. */
+    suspend fun removalPreview(userId: Long, accountId: Long, fileIds: Collection<String>): Removal =
+        removal(userId, accountId, fileIds)
+
+    /**
+     * Undoes a file import into the wrong account: deletes the account's transactions whose IDs are in
+     * [fileIds] (the IDs the same file gives when read again: a bank's own, or the ones made from a
+     * CSV row's contents). Only that account is touched, and never its balance-adjustment row. When the
+     * account has one, it takes the removed sum, so the balance stays as it is (an import into an account
+     * with one either kept the balance that way or set it from the file's own figure, which only a newer
+     * file of the right account resets); without one, the balance drops by what is removed. All or nothing.
+     */
+    suspend fun removeFileTransactions(userId: Long, accountId: Long, fileIds: Collection<String>): Removal = db.withTransaction {
+        val r = removal(userId, accountId, fileIds)
+        if (r.found > 0) {
+            val commerce = db.commerceDao()
+            ids(fileIds).chunked(CHUNK).forEach { commerce.deleteByExternalIds(accountId, it) }
+            if (r.balanceKept) commerce.shiftAdjustment(accountId, BALANCE_ADJUSTMENT, r.amount)
+        }
+        r
+    }
+
+    private suspend fun removal(userId: Long, accountId: Long, fileIds: Collection<String>): Removal {
+        val commerce = db.commerceDao()
+        commerce.maskedNumberOf(userId, accountId) ?: throw IllegalArgumentException("That account isn't in your vault.")
+        val ids = ids(fileIds)
+        val known = commerce.externalTransactionIds(accountId).toHashSet()
+        val found = ids.count { it in known }
+        val amount = ids.chunked(CHUNK).sumOf { commerce.sumByExternalIds(accountId, it) }
+        return Removal(
+            inFile = ids.size, found = found, amount = Math.round(amount * 100) / 100.0,
+            balanceKept = found > 0 && BALANCE_ADJUSTMENT in known,
+        )
+    }
+
+    private fun ids(fileIds: Collection<String>): List<String> = fileIds.filter { it != BALANCE_ADJUSTMENT }.distinct()
+
     companion object {
+        /** SQLite's limit on bound values is 999; stay well under it. */
+        private const val CHUNK = 500
+
         /** external_transaction_id of the one row per account that carries the balance from before the imported history. */
         const val BALANCE_ADJUSTMENT = "aism:balance-before-import"
         const val ADJUSTMENT_DESCRIPTION = "Balance before the imported transactions"
