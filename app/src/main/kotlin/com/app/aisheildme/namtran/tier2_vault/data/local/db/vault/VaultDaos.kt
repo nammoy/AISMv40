@@ -386,6 +386,22 @@ interface CommerceDao {
     @Query("UPDATE bank_account SET account_use = :use, business_name = :businessName WHERE bank_account_id = :accountId AND user_id = :userId")
     suspend fun setAccountUse(userId: Long, accountId: Long, use: BankAccountUse, businessName: String?): Int
 
+    // ---- Delete an account (BankFileImporter.deleteAccount) ----
+
+    @Query("SELECT COUNT(*) FROM banking_transaction WHERE bank_account_id = :accountId")
+    suspend fun transactionCount(accountId: Long): Int
+
+    /** Premiums paid from the account's transactions keep their record, without the link. */
+    @Query(
+        """UPDATE insurance_premium SET bank_transaction_id = NULL
+           WHERE bank_transaction_id IN (SELECT banking_transaction_id FROM banking_transaction WHERE bank_account_id = :accountId)""",
+    )
+    suspend fun unlinkPremiums(accountId: Long): Int
+
+    /** Its transactions go with it (ON DELETE CASCADE). */
+    @Query("DELETE FROM bank_account WHERE bank_account_id = :accountId AND user_id = :userId")
+    suspend fun deleteBankAccount(userId: Long, accountId: Long): Int
+
     // ---- Undo a file import (BankFileImporter.removeFileTransactions) ----
 
     /** The account's "****1234", or null when it isn't one of the user's accounts. */

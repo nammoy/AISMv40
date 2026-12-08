@@ -20,6 +20,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -119,9 +120,25 @@ fun BankAccountScreen(
     val transactions by viewModel.transactions.collectAsStateWithLifecycle()
     val removal by viewModel.removal.collectAsStateWithLifecycle()
     val account by viewModel.account.collectAsStateWithLifecycle()
+    val deleted by viewModel.deleted.collectAsStateWithLifecycle()
+    var confirmDelete by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { viewModel.onRemoveFileChosen(it) }
 
     RemovalDialog(removal, onConfirm = viewModel::confirmRemoval, onDismiss = viewModel::dismissRemoval)
+    // Gone from the vault: back to the accounts list.
+    LaunchedEffect(deleted) { if (deleted) onBack() }
+    if (confirmDelete) {
+        val count = (transactions as? VaultList.Ready)?.items?.size ?: 0
+        val shown = if (count == BankAccountViewModel.LIMIT) "all its transactions" else if (count == 1) "its 1 transaction" else "its $count transactions"
+        ConfirmDialog(
+            title = "Delete this account?",
+            message = "\"${viewModel.route.title}\" and $shown will be removed from your vault. This can't be undone; " +
+                "importing the bank's file again brings them back. Your other accounts aren't touched.",
+            confirmText = "Delete",
+            onConfirm = { confirmDelete = false; viewModel.deleteAccount() },
+            onDismiss = { confirmDelete = false },
+        )
+    }
 
     Scaffold(
         topBar = { SimpleAppBar(title = viewModel.route.title, onBack = onBack) },
@@ -130,23 +147,34 @@ fun BankAccountScreen(
         when (val s = transactions) {
             VaultList.Loading -> FullScreenLoader(Modifier.padding(padding))
             is VaultList.Problem -> EmptyState(text = s.message, modifier = Modifier.padding(padding))
-            is VaultList.Ready -> if (s.items.isEmpty()) {
-                EmptyState(text = "No transactions in this account.", modifier = Modifier.padding(padding))
-            } else {
+            is VaultList.Ready -> {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize().padding(padding),
                     contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp),
                 ) {
-                    item {
-                        SettingsRow(
-                            title = if (removal == FileRemoval.Reading) "Reading the file…" else "Remove a file's transactions",
-                            subtitle = "Imported a file into the wrong account? Pick the same file to take its transactions out",
-                            onClick = { if (removal != FileRemoval.Reading) picker.launch(arrayOf("*/*")) },
-                            modifier = Modifier.padding(bottom = 8.dp),
-                        )
+                    if (s.items.isNotEmpty()) {
+                        item {
+                            SettingsRow(
+                                title = if (removal == FileRemoval.Reading) "Reading the file…" else "Remove a file's transactions",
+                                subtitle = "Imported a file into the wrong account? Pick the same file to take its transactions out",
+                                onClick = { if (removal != FileRemoval.Reading) picker.launch(arrayOf("*/*")) },
+                                modifier = Modifier.padding(bottom = 8.dp),
+                            )
+                        }
                     }
                     account?.let { a ->
                         item { AccountUseRows(a, onSet = viewModel::setUse) }
+                    }
+                    item {
+                        SettingsRow(
+                            title = "Delete account",
+                            subtitle = "Removes this account and all its transactions from your vault",
+                            onClick = { confirmDelete = true },
+                            modifier = Modifier.padding(bottom = 8.dp),
+                        )
+                    }
+                    if (s.items.isEmpty()) {
+                        item { EmptyState(text = "No transactions in this account.") }
                     }
                     if (s.items.size == BankAccountViewModel.LIMIT) {
                         item {

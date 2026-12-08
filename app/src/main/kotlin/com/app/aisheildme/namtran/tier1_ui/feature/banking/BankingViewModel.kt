@@ -84,6 +84,25 @@ class BankAccountViewModel @Inject constructor(
     private val _removal = MutableStateFlow<FileRemoval>(FileRemoval.Idle)
     val removal: StateFlow<FileRemoval> = _removal.asStateFlow()
 
+    /** True once the account was deleted (the screen goes back). */
+    private val _deleted = MutableStateFlow(false)
+    val deleted: StateFlow<Boolean> = _deleted.asStateFlow()
+
+    /** Deletes the account and all its transactions; asked for after a confirmation. */
+    fun deleteAccount() {
+        viewModelScope.launch {
+            try {
+                val userId = users.currentUserId() ?: throw BankFileException("Please sign in first.")
+                if (importer.deleteAccount(userId, route.accountId) != null) _deleted.value = true
+                else _removal.value = FileRemoval.Message("Nothing was deleted", "This account isn't in your vault any more.")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _removal.value = FileRemoval.Message("Nothing was deleted", e.message ?: e.javaClass.simpleName)
+            }
+        }
+    }
+
     /** The account itself (for its personal / business label); null until read. */
     private val _account = MutableStateFlow<BankAccountRow?>(null)
     val account: StateFlow<BankAccountRow?> = _account.asStateFlow()

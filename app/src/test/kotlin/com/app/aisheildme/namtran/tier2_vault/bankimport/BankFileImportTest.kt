@@ -552,6 +552,26 @@ class BankFileImportTest {
         assertEquals(7, rowsIn(account(BankAccountType.CHECKING).bank_account_id).size)
     }
 
+    @Test fun deleting_an_account_removes_it_with_its_transactions_and_nothing_else() = runTest {
+        import(bank)
+        val card = account(BankAccountType.CREDIT_CARD)
+        val checkingRows = rowsIn(account(BankAccountType.CHECKING).bank_account_id)
+        val stranger = db.coreDao().insertUser(IndividualUserEntity(first_name = "Eve", last_name = "Other"))
+        val importer = BankFileImporter(db)
+
+        assertNull("Not the stranger's account: nothing changes", importer.deleteAccount(stranger, card.bank_account_id))
+        assertEquals(2, db.commerceDao().bankAccounts(userId).size)
+
+        assertEquals("4 card transactions + its adjustment row", 5, importer.deleteAccount(userId, card.bank_account_id))
+        assertEquals(listOf(BankAccountType.CHECKING), db.commerceDao().bankAccounts(userId).map { it.account_type })
+        assertEquals(0, db.commerceDao().transactionCount(card.bank_account_id))
+        assertEquals(checkingRows, rowsIn(account(BankAccountType.CHECKING).bank_account_id))
+
+        // Importing the file again brings it back.
+        import(bank)
+        assertEquals(2, db.commerceDao().bankAccounts(userId).size)
+    }
+
     @Test fun picking_the_same_file_again_gives_the_ids_the_import_gave() = runTest {
         val app = RuntimeEnvironment.getApplication()
         val ids = BankFileIds(app, CsvLayoutStore(app))

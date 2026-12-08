@@ -217,6 +217,19 @@ class BankFileImporter @Inject constructor(
      */
     suspend fun maskedNumberOf(userId: Long, accountId: Long): String? = db.commerceDao().maskedNumberOf(userId, accountId)
 
+    /**
+     * Deletes one of [userId]'s accounts with all its transactions (they go with it, ON DELETE
+     * CASCADE); an insurance premium that pointed at one of them keeps its record, unlinked. Returns
+     * how many transactions went, or null when the account isn't the user's (nothing changes).
+     */
+    suspend fun deleteAccount(userId: Long, accountId: Long): Int? = db.withTransaction {
+        val commerce = db.commerceDao()
+        commerce.maskedNumberOf(userId, accountId) ?: return@withTransaction null
+        val count = commerce.transactionCount(accountId)
+        commerce.unlinkPremiums(accountId)
+        if (commerce.deleteBankAccount(userId, accountId) == 0) null else count
+    }
+
     /** What [removeFileTransactions] would remove; changes nothing. */
     suspend fun removalPreview(userId: Long, accountId: Long, fileIds: Collection<String>): Removal =
         removal(userId, accountId, fileIds)
