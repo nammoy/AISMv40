@@ -5,6 +5,8 @@ import com.app.aisheildme.namtran.tier2_vault.bankimport.BankTransactionRules
 import com.app.aisheildme.namtran.tier2_vault.bankimport.ImportedBankAccount
 import com.app.aisheildme.namtran.tier2_vault.bankimport.ImportedBankTransaction
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankAccountType
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankAccountUse
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankTransactionType
 import com.app.aisheildme.namtran.tier4_vendor.ofx.BankFileException
 import com.app.aisheildme.namtran.tier4_vendor.xlsx.XlsxReader
 import kotlinx.serialization.Serializable
@@ -42,6 +44,10 @@ data class CsvLayout(
     val status: Int? = null,
     /** A card or account number column (some card exports): only its last 4 is ever used. */
     val number: Int? = null,
+    /** Who was paid or paid in, when the file has it apart from the bank's description (QuickBooks' From/To). */
+    val payee: Int? = null,
+    /** Business or Personal per row (QuickBooks' Purpose). */
+    val purpose: Int? = null,
     val dateOrder: DateOrder = DateOrder.MDY,
     /** One amount column with money out shown as positive (most card exports, e.g. a $25 purchase = 25.00). */
     val moneyOutPositive: Boolean = false,
@@ -50,7 +56,7 @@ data class CsvLayout(
     val isComplete: Boolean get() = amount != null || debit != null || credit != null
 
     fun fits(columns: Int): Boolean =
-        listOfNotNull(date, description, postDate, category, amount, debit, credit, balance, type, memo, status, number).all { it in 0 until columns }
+        listOfNotNull(date, description, postDate, category, amount, debit, credit, balance, type, memo, status, number, payee, purpose).all { it in 0 until columns }
 }
 
 /** The account a CSV file belongs to: the file doesn't say, so the user picks or describes it. */
@@ -181,17 +187,25 @@ class CsvBankFile internal constructor(
             val description = listOfNotNull(name, memo).joinToString(" · ")
             val rounded = Math.round(amount * 100) / 100.0
             val bankType = cell(layout.type).ifEmpty { null }
+            val category = cell(layout.category).ifEmpty { null }
+            val payee = BankTransactionRules.clean(cell(layout.payee)).ifEmpty { null }
             val t = ImportedBankTransaction(
                 // From the posted date when there is one, so the ID doesn't change with which date is shown as "the" date.
                 externalId = ids.next("${posted ?: date}|$rounded|$description"),
                 date = date,
-                type = BankTransactionRules.type(bankType, description, rounded),
+                // QuickBooks files a move between the user's own accounts under that account ("Nam CHECKING (8660)").
+                type = if (category != null && CsvBankFileReader.ACCOUNT_CATEGORY.containsMatchIn(category)) {
+                    BankTransactionType.TRANSFER
+                } else {
+                    BankTransactionRules.type(bankType, description, rounded)
+                },
                 description = description,
                 amount = rounded,
-                merchant = name,
+                merchant = payee ?: name,
                 postedDate = posted,
-                category = cell(layout.category).ifEmpty { null },
+                category = category,
                 bankType = bankType,
+                purpose = CsvBankFileReader.purpose(cell(layout.purpose)),
             )
             out += t to layout.balance?.let { CsvBankFileReader.amount(cell(it)) }
         }
@@ -335,6 +349,7 @@ class CsvBankFileReader {
             balance = find(BALANCE_HEADERS, used), type = type,
             memo = find(MEMO_HEADERS, used + description + listOfNotNull(type)),
             status = find(STATUS_HEADERS, used), number = find(NUMBER_HEADERS, used),
+            payee = find(PAYEE_HEADERS, used + description), purpose = find(PURPOSE_HEADERS, used),
             dateOrder = dateOrder(data.map { it.getOrNull(date).orEmpty() }),
         )
         return layout.copy(moneyOutPositive = amount != null && mostlyPositive(data.mapNotNull { it.getOrNull(amount) }))
@@ -451,17 +466,19 @@ class CsvBankFileReader {
         )
         private val PURCHASE_DATE_HEADERS = listOf("transaction date", "trans date", "date")
         private val POSTED_DATE_HEADERS = listOf("posting date", "post date", "posted date", "date posted")
-        private val CATEGORY_HEADERS = listOf("category", "transaction category", "merchant category")
+        private val CATEGORY_HEADERS = listOf("category", "transaction category", "merchant category", "match categorize", "categorize")
+        private val PAYEE_HEADERS = listOf("from to", "payee name")
+        private val PURPOSE_HEADERS = listOf("purpose", "business personal", "business or personal")
         private val DESCRIPTION_HEADERS = listOf(
-            "description", "transaction description", "payee", "merchant", "merchant name", "name",
+            "description", "bank description", "transaction description", "payee", "merchant", "merchant name", "name",
             "narrative", "details", "transaction details", "memo",
         )
         private val AMOUNT_HEADERS = listOf("amount", "transaction amount", "amount usd", "amt", "value")
         private val DEBIT_HEADERS = listOf(
-            "debit", "debits", "withdrawal", "withdrawals", "money out", "paid out", "debit amount", "amount debit", "charges", "withdrawal amount",
+            "debit", "debits", "withdrawal", "withdrawals", "money out", "paid out", "debit amount", "amount debit", "charges", "withdrawal amount", "spent",
         )
         private val CREDIT_HEADERS = listOf(
-            "credit", "credits", "deposit", "deposits", "money in", "paid in", "credit amount", "amount credit", "deposit amount",
+            "credit", "credits", "deposit", "deposits", "money in", "paid in", "credit amount", "amount credit", "deposit amount", "received",
         )
         private val BALANCE_HEADERS = listOf("balance", "running balance", "running bal", "ledger balance", "available balance")
         private val TYPE_HEADERS = listOf("type", "transaction type", "details")
@@ -469,7 +486,17 @@ class CsvBankFileReader {
         private val STATUS_HEADERS = listOf("status", "transaction status")
         private val NUMBER_HEADERS = listOf("card no", "card number", "account number", "account")
         private val ALL_HEADER_WORDS = DATE_HEADERS + DESCRIPTION_HEADERS + AMOUNT_HEADERS + DEBIT_HEADERS + CREDIT_HEADERS +
-            BALANCE_HEADERS + TYPE_HEADERS + MEMO_HEADERS + STATUS_HEADERS + CATEGORY_HEADERS + listOf("check or slip", "check number", "reference")
+            BALANCE_HEADERS + TYPE_HEADERS + MEMO_HEADERS + STATUS_HEADERS + CATEGORY_HEADERS + PAYEE_HEADERS + PURPOSE_HEADERS + listOf("check or slip", "check number", "reference")
+
+        /** A category naming one of the user's accounts by its last 4: "Nam CHECKING (8660)". */
+        internal val ACCOUNT_CATEGORY = Regex("""\(\s*[A-Za-z]*\s*\d{4}\s*\)\s*$""")
+
+        /** "Business" / "Personal" -> the vault's value; anything else -> null (follows the account). */
+        internal fun purpose(value: String): BankAccountUse? = when (value.trim().lowercase()) {
+            "business" -> BankAccountUse.BUSINESS
+            "personal" -> BankAccountUse.PERSONAL
+            else -> null
+        }
 
         private val NUMERIC_DATE = Regex("""(\d{1,4})[-/.](\d{1,2})[-/.](\d{1,4})""")
         private val COMPACT_DATE = Regex("""(\d{4})(\d{2})(\d{2})""")

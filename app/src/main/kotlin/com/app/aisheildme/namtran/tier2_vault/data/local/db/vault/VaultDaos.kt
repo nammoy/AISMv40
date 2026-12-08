@@ -300,7 +300,7 @@ interface CommerceDao {
     @Query(
         """SELECT a.bank_account_id, a.account_type, a.account_name, o.organization_name AS institution,
                   a.currency_code, a.closed_date, COALESCE(SUM(t.amount), 0) AS balance,
-                  MAX(t.transaction_date) AS last_activity
+                  MAX(t.transaction_date) AS last_activity, a.account_use, a.business_name
            FROM bank_account a
            JOIN organization o ON o.organization_id = a.organization_id
            LEFT JOIN banking_transaction t ON t.bank_account_id = a.bank_account_id
@@ -313,7 +313,8 @@ interface CommerceDao {
     /** The user's transactions on [from, to) (plain dates), newest first, with the account name. */
     @Query(
         """SELECT t.banking_transaction_id, t.bank_account_id, a.account_name, a.account_type,
-                  t.transaction_date, t.transaction_type, t.description, t.amount, t.merchant_name, t.posted_date, t.bank_category, t.bank_type
+                  t.transaction_date, t.transaction_type, t.description, t.amount, t.merchant_name, t.posted_date, t.bank_category, t.bank_type,
+                  COALESCE(t.purpose, a.account_use) AS purpose, a.business_name
            FROM banking_transaction t
            JOIN bank_account a ON a.bank_account_id = t.bank_account_id
            WHERE a.user_id = :userId AND t.transaction_date >= :from AND t.transaction_date < :to
@@ -324,7 +325,8 @@ interface CommerceDao {
     /** One of the user's accounts: its latest [limit] transactions, newest first (the Banking screen). */
     @Query(
         """SELECT t.banking_transaction_id, t.bank_account_id, a.account_name, a.account_type,
-                  t.transaction_date, t.transaction_type, t.description, t.amount, t.merchant_name, t.posted_date, t.bank_category, t.bank_type
+                  t.transaction_date, t.transaction_type, t.description, t.amount, t.merchant_name, t.posted_date, t.bank_category, t.bank_type,
+                  COALESCE(t.purpose, a.account_use) AS purpose, a.business_name
            FROM banking_transaction t
            JOIN bank_account a ON a.bank_account_id = t.bank_account_id
            WHERE a.user_id = :userId AND t.bank_account_id = :accountId
@@ -376,6 +378,14 @@ interface CommerceDao {
     )
     suspend fun lastTransactionDate(accountId: Long, excludeId: String): String?
 
+    /** Marks one of the user's accounts as personal or business (with the business's name, or null). */
+    @Query("UPDATE bank_account SET account_use = :use, business_name = :businessName WHERE bank_account_id = :accountId")
+    suspend fun setAccountUse(accountId: Long, use: BankAccountUse, businessName: String?): Int
+
+    /** [setAccountUse] from a screen: only when the account is [userId]'s. */
+    @Query("UPDATE bank_account SET account_use = :use, business_name = :businessName WHERE bank_account_id = :accountId AND user_id = :userId")
+    suspend fun setAccountUse(userId: Long, accountId: Long, use: BankAccountUse, businessName: String?): Int
+
     // ---- Undo a file import (BankFileImporter.removeFileTransactions) ----
 
     /** The account's "****1234", or null when it isn't one of the user's accounts. */
@@ -417,14 +427,17 @@ interface CommerceDao {
            SET transaction_date = CASE WHEN posted_date IS NULL AND :postedDate IS NOT NULL THEN :date ELSE transaction_date END,
                posted_date = COALESCE(posted_date, :postedDate),
                bank_category = COALESCE(bank_category, :category),
-               bank_type = COALESCE(bank_type, :bankType)
+               bank_type = COALESCE(bank_type, :bankType),
+               purpose = COALESCE(purpose, :purpose)
            WHERE bank_account_id = :accountId AND external_transaction_id = :externalId
              AND ((posted_date IS NULL AND :postedDate IS NOT NULL)
                OR (bank_category IS NULL AND :category IS NOT NULL)
-               OR (bank_type IS NULL AND :bankType IS NOT NULL))""",
+               OR (bank_type IS NULL AND :bankType IS NOT NULL)
+               OR (purpose IS NULL AND :purpose IS NOT NULL))""",
     )
     suspend fun fillTransactionDetails(
         accountId: Long, externalId: String, date: String, postedDate: String?, category: String?, bankType: String?,
+        purpose: BankAccountUse? = null,
     ): Int
 
     /**
@@ -446,14 +459,17 @@ interface CommerceDao {
            SET transaction_date = CASE WHEN posted_date IS NULL AND :postedDate IS NOT NULL THEN :date ELSE transaction_date END,
                posted_date = COALESCE(posted_date, :postedDate),
                bank_category = COALESCE(bank_category, :category),
-               bank_type = COALESCE(bank_type, :bankType)
+               bank_type = COALESCE(bank_type, :bankType),
+               purpose = COALESCE(purpose, :purpose)
            WHERE banking_transaction_id = :transactionId AND bank_account_id = :accountId
              AND ((posted_date IS NULL AND :postedDate IS NOT NULL)
                OR (bank_category IS NULL AND :category IS NOT NULL)
-               OR (bank_type IS NULL AND :bankType IS NOT NULL))""",
+               OR (bank_type IS NULL AND :bankType IS NOT NULL)
+               OR (purpose IS NULL AND :purpose IS NOT NULL))""",
     )
     suspend fun fillTransactionDetailsById(
         transactionId: Long, accountId: Long, date: String, postedDate: String?, category: String?, bankType: String?,
+        purpose: BankAccountUse? = null,
     ): Int
 
     /** Gives a vault row the file's made-up ID, only when its own ID was made up the same way ([madeUpPattern], e.g. 'csv:%'), never a bank's ID. */
@@ -496,6 +512,8 @@ data class BankAccountRow(
     val closed_date: String?,
     val balance: Double,
     val last_activity: String?,
+    val account_use: BankAccountUse = BankAccountUse.PERSONAL,
+    val business_name: String? = null,
 )
 
 /** One transaction for answers. [amount] is signed: money out is negative. */
@@ -512,40 +530,18 @@ data class BankTransactionRow(
     val posted_date: String? = null,
     val bank_category: String? = null,
     val bank_type: String? = null,
+    /** Business or personal: the transaction's own purpose, else its account's. */
+    val purpose: BankAccountUse = BankAccountUse.PERSONAL,
+    /** The account's business name, for a business account. */
+    val business_name: String? = null,
 )
 
 // =========================================================
-// QUICKBOOKS ONLINE / CREDIT KARMA
+// CREDIT KARMA
 // =========================================================
 
 @Dao
 interface FinanceDao {
-    @Insert suspend fun insertQboCompany(c: QboCompanyEntity): Long
-    @Insert suspend fun insertQboAccount(a: QboAccountEntity): Long
-    @Insert suspend fun insertQboCustomer(c: QboCustomerEntity): Long
-    @Insert suspend fun insertQboVendor(v: QboVendorEntity): Long
-    @Insert suspend fun insertQboTransaction(t: QboTransactionEntity): Long
-    @Insert suspend fun insertQboLine(l: QboTransactionLineEntity): Long
-    @Query("SELECT * FROM qbo_transaction WHERE qbo_company_id = :companyId ORDER BY transaction_date DESC")
-    suspend fun qboTransactions(companyId: Long): List<QboTransactionEntity>
-
-    // ---- QuickBooks file import (2.1c) ----
-    @Query("SELECT * FROM qbo_company WHERE user_id = :userId ORDER BY company_name")
-    suspend fun qboCompanies(userId: Long): List<QboCompanyEntity>
-    @Query("SELECT * FROM qbo_company WHERE realm_id = :realmId")
-    suspend fun qboCompanyByRealm(realmId: String): QboCompanyEntity?
-    @Query("SELECT * FROM qbo_account WHERE qbo_company_id = :companyId")
-    suspend fun qboAccounts(companyId: Long): List<QboAccountEntity>
-    @Update suspend fun updateQboAccount(a: QboAccountEntity)
-    @Query("SELECT * FROM qbo_vendor WHERE qbo_company_id = :companyId")
-    suspend fun qboVendors(companyId: Long): List<QboVendorEntity>
-    @Update suspend fun updateQboVendor(v: QboVendorEntity)
-    @Query("SELECT * FROM qbo_customer WHERE qbo_company_id = :companyId")
-    suspend fun qboCustomers(companyId: Long): List<QboCustomerEntity>
-    @Update suspend fun updateQboCustomer(c: QboCustomerEntity)
-    @Query("SELECT qbo_external_id FROM qbo_transaction WHERE qbo_company_id = :companyId")
-    suspend fun qboTransactionIds(companyId: Long): List<String>
-
     @Insert suspend fun insertCreditProfile(p: CreditKarmaProfileEntity): Long
     @Query("SELECT credit_bureau_id FROM credit_bureau WHERE bureau_name = :name")
     suspend fun bureauId(name: CreditBureauName): Long?

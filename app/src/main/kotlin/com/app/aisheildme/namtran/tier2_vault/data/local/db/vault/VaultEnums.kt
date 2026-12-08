@@ -39,10 +39,9 @@ enum class VitalType {
 // ---- Banking / FHIR / QBO ----
 enum class BankAccountType { CHECKING, SAVINGS, CREDIT_CARD, LOAN, INVESTMENT, OTHER }
 enum class BankTransactionType { DEBIT, CREDIT, TRANSFER, FEE, INTEREST, PAYMENT, OTHER }
+/** Whose money an account (or one transaction, when its source says) is: the user's own or a business's; v10. */
+enum class BankAccountUse { PERSONAL, BUSINESS }
 enum class FhirLinkType { SOURCE_OF, DERIVED_FROM, MATCHED_TO, REFERENCE }
-enum class QboTransactionType {
-    INVOICE, BILL, PAYMENT, EXPENSE, JOURNAL_ENTRY, SALES_RECEIPT, PURCHASE, OTHER,
-}
 
 // ---- Credit Karma ----
 enum class CreditProfileStatus { ACTIVE, INACTIVE, CLOSED, UNKNOWN }

@@ -5,6 +5,7 @@ import com.app.aisheildme.namtran.tier2_vault.data.local.db.AppDatabase
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.newVaultDb
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.AiDecision
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankAccountType
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankAccountUse
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankTransactionType
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.IndividualUserEntity
 import com.app.aisheildme.namtran.tier2_vault.gateway.RoomBankingVault
@@ -70,7 +71,8 @@ class BankFileImportTest {
         bankName: String = draft.institution!!,
         skip: Set<TransactionKey> = emptySet(),
         sameAs: Map<TransactionKey, Long> = emptyMap(),
-    ) = BankFileImporter(db).import(userId, draft, keep, bankName, skip, sameAs)
+        business: Map<String, String> = emptyMap(),
+    ) = BankFileImporter(db).import(userId, draft, keep, bankName, skip, sameAs, business)
 
     // ---- Reading ----
 
@@ -458,6 +460,38 @@ class BankFileImportTest {
         val ids = mutableListOf<String>()
         db.openHelper.readableDatabase.query("SELECT external_transaction_id FROM banking_transaction WHERE description = 'SQ *BLUEWAVE' AND amount = -29.99").use { c -> while (c.moveToNext()) ids += c.getString(0) }
         assertEquals(listOf("CC-2004"), ids)
+    }
+
+    // ---- QuickBooks Online's bank export, and business accounts ----
+
+    @Test fun a_quickbooks_bank_export_keeps_each_purpose_and_a_ticked_account_becomes_business() = runTest {
+        val f = csv("demo-quickbooks-bank.csv")
+        val draft = f.toDraft(f.guess, CsvAccount(BankAccountType.CREDIT_CARD, "1234"))
+        import(draft, bankName = "Demo Bank", business = mapOf(draft.accounts[0].key to " Tran Consulting LLC "))
+
+        val account = db.commerceDao().bankAccounts(userId).single()
+        assertEquals(BankAccountUse.BUSINESS to "Tran Consulting LLC", account.account_use to account.business_name)
+        val rows = db.commerceDao().accountTransactions(userId, account.bank_account_id, limit = 50).associateBy { it.description }
+        assertEquals("Its own purpose wins", BankAccountUse.PERSONAL, rows.getValue("Stream Plus").purpose)
+        assertEquals("No purpose: the account's", BankAccountUse.BUSINESS, rows.getValue("Grocer Co #12").purpose)
+        assertEquals("Grocer Co", rows.getValue("Grocer Co #12").merchant_name)
+        assertEquals("Meals", rows.getValue("Corner Bistro").bank_category)
+        assertEquals(BankTransactionType.TRANSFER, rows.getValue("Payment Thank You").transaction_type)
+
+        // Unticked on a later import: the account stays as it is.
+        import(draft, bankName = "Demo Bank")
+        assertEquals(BankAccountUse.BUSINESS, db.commerceDao().bankAccounts(userId).single().account_use)
+    }
+
+    @Test fun importing_again_with_the_purpose_column_fills_it_in() = runTest {
+        val f = csv("demo-quickbooks-bank.csv")
+        val card = CsvAccount(BankAccountType.CREDIT_CARD, "1234")
+        import(f.toDraft(f.guess.copy(purpose = null), card), bankName = "Demo Bank")
+        val result = import(f.toDraft(f.guess, card), bankName = "Demo Bank")
+        assertEquals(0, result.transactions)
+        assertEquals("The 4 rows that say Business or Personal", 4, result.detailsAdded)
+        val id = db.commerceDao().bankAccounts(userId).single().bank_account_id
+        assertEquals(BankAccountUse.BUSINESS, rowsIn(id).single { it.description == "Corner Bistro" }.purpose)
     }
 
     // ---- Undoing a file imported into the wrong account ----

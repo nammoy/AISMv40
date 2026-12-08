@@ -6,9 +6,9 @@ import com.app.aisheildme.namtran.tier3_negotiator.config.TermRule
 /**
  * A value the router can pull out of the user's text and pass to the agent. Slots stay in code:
  * each needs an extractor ([SlotExtractor]) and a validator ([com.app.aisheildme.namtran.tier3_negotiator.llm.JsonGuard]).
- * [help] is the line the routing prompt shows the model for this slot.
+ * [help] is the line the routing prompt shows the model for this slot. A slot not [forModel] is read by the rules only
  */
-enum class Slot(val key: String, val help: String) {
+enum class Slot(val key: String, val help: String, val forModel: Boolean = true) {
     /** A relative time range: today, tomorrow, this_week, next_week, this_month, last_month. */
     TIME_RANGE(
         "time_range",
@@ -17,6 +17,9 @@ enum class Slot(val key: String, val help: String) {
 
     /** A doctor's surname, from "Dr. Patel" or "doctor Patel". */
     DOCTOR_NAME("doctor_name", "doctor_name: the doctor's surname only, e.g. Patel"),
+
+    /** Whose money: business, personal or all (bank accounts and transactions marked business or personal). */
+    PURPOSE("purpose", "purpose: business, personal or all; only when the user says whose money (e.g. business spending)", forModel = false),
     ;
 
     companion object {

@@ -49,7 +49,7 @@ object PromptTemplates {
         return prompt.render(
             mapOf(
                 "intent_lines" to intentLines(schema),
-                "slot_help" to Slot.entries.joinToString("\n") { it.help },
+                "slot_help" to Slot.entries.filter { it.forModel }.joinToString("\n") { it.help },
                 "examples" to examples(schema).joinToString("\n") { "\"${it.text}\" -> ${exampleJson(it, schema)}" },
                 "user_text" to clean(message),
             ),
@@ -71,7 +71,8 @@ object PromptTemplates {
     /** One line per intent: `NAME: meaning [slots: a, b]`. */
     private fun intentLines(schema: IntentSchema): String =
         schema.all.joinToString("\n") { spec ->
-            val slots = if (spec.slots.isEmpty()) "" else " [slots: ${spec.slots.joinToString { it.key }}]"
+            val shown = spec.slots.filter { it.forModel }
+            val slots = if (shown.isEmpty()) "" else " [slots: ${shown.joinToString { it.key }}]"
             "${spec.name}: ${spec.description}$slots"
         }
 

@@ -11,10 +11,6 @@ import com.app.aisheildme.namtran.tier2_vault.bankimport.TransactionKey
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankAccountType
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.ImportTargetRow
 import com.app.aisheildme.namtran.tier2_vault.data.repository.VaultUserRepository
-import com.app.aisheildme.namtran.tier2_vault.qboimport.QboFileImporter
-import com.app.aisheildme.namtran.tier2_vault.qboimport.QboImportDraft
-import com.app.aisheildme.namtran.tier2_vault.qboimport.QboReportKind
-import com.app.aisheildme.namtran.tier4_vendor.qbo.QboReportReader
 import com.app.aisheildme.namtran.tier3_negotiator.fileimport.CsvLayoutAdvisor
 import com.app.aisheildme.namtran.tier4_vendor.csv.CsvAccount
 import com.app.aisheildme.namtran.tier4_vendor.csv.CsvBankFile
@@ -27,7 +23,6 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -38,7 +33,7 @@ import javax.inject.Inject
 
 /**
  * Import accounts and transactions from a file the user downloaded from their bank's website
- * (OFX, QFX or QBO, or a CSV, from any bank): read it on the phone, show what it contains, and save
+ * (OFX, QFX or QBO, or a CSV or Excel file from any bank, or QuickBooks Online's Banking page): read it on the phone, show what it contains, and save
  * only the accounts the user keeps. No bank password is involved and nothing is uploaded anywhere.
  *
  * A CSV names no account and every bank lays it out differently, so it first goes through [Step.Columns]:
@@ -51,7 +46,6 @@ class BankImportViewModel @Inject constructor(
     private val users: VaultUserRepository,
     private val layouts: CsvLayoutStore,
     private val advisor: CsvLayoutAdvisor,
-    private val qbo: QboFileImporter,
 ) : ViewModel() {
 
     /** Which account a CSV goes into: one already in the vault, or a new one the user describes. */
@@ -117,6 +111,8 @@ class BankImportViewModel @Inject constructor(
             val confirmed: Set<TransactionKey> = emptySet(),
             /** For a CSV: the columns step it came from, to go back to and to remember its layout on save. */
             val columns: Columns? = null,
+            /** Accounts ticked as business accounts, with the business's name ("" until typed). */
+            val business: Map<String, String> = emptyMap(),
         ) : Step {
             /** The possible duplicates of the accounts being saved. */
             val shownDuplicates: List<PossibleDuplicate> get() = duplicates.filter { it.key.accountKey in keep }
@@ -124,17 +120,6 @@ class BankImportViewModel @Inject constructor(
         data object Saving : Step
         data class Done(val result: BankFileImporter.Result, val bankName: String) : Step
 
-        /** A QuickBooks Online report export: which company it is, and what saving it adds. */
-        data class QboReview(
-            val fileName: String,
-            val draft: QboImportDraft,
-            val companyName: String,
-            /** QuickBooks companies already in the vault. */
-            val companies: List<String>,
-            /** What saving adds; null while it's worked out (or with no company name). */
-            val preview: QboFileImporter.Preview?,
-        ) : Step
-        data class QboDone(val result: QboFileImporter.Result, val companyName: String, val kind: QboReportKind) : Step
         data class Problem(val message: String) : Step
     }
 
@@ -152,12 +137,7 @@ class BankImportViewModel @Inject constructor(
                     review(name, draft, draft.institution.orEmpty())
                 } else {
                     val rows = withContext(Dispatchers.Default) { CsvBankFileReader().rows(bytes, name) }
-                    val reports = QboReportReader()
-                    if (reports.detect(rows) != null) {
-                        qboReview(name, withContext(Dispatchers.Default) { reports.read(rows, name) })
-                    } else {
-                        columns(withContext(Dispatchers.Default) { CsvBankFileReader().open(rows, name, requireGuess = false) })
-                    }
+                    columns(withContext(Dispatchers.Default) { CsvBankFileReader().open(rows, name, requireGuess = false) })
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -165,49 +145,6 @@ class BankImportViewModel @Inject constructor(
                 Step.Problem(e.message ?: "This file couldn't be read.")
             } catch (e: Exception) {
                 Step.Problem("This file couldn't be read: ${e.message ?: e.javaClass.simpleName}")
-            }
-        }
-    }
-
-    // ---- QuickBooks Online report ----
-
-    private suspend fun qboReview(fileName: String, draft: QboImportDraft): Step.QboReview {
-        val userId = users.currentUserId()
-        val companies = userId?.let { qbo.companies(it) }.orEmpty().map { it.company_name }
-        // One company already in the vault and the file names none (or the same): that one.
-        val name = draft.companyName?.trim().orEmpty().ifEmpty { companies.singleOrNull().orEmpty() }
-        val preview = userId?.takeIf { name.isNotBlank() }?.let { qbo.preview(it, name, draft) }
-        return Step.QboReview(fileName, draft, name, companies, preview)
-    }
-
-    private var previewJob: Job? = null
-
-    fun onCompanyNameChange(text: String) {
-        val r = _step.value as? Step.QboReview ?: return
-        val name = text.take(120)
-        _step.value = r.copy(companyName = name, preview = null)
-        previewJob?.cancel()
-        if (name.isBlank()) return
-        previewJob = viewModelScope.launch {
-            val userId = users.currentUserId() ?: return@launch
-            val preview = qbo.preview(userId, name.trim(), r.draft)
-            _step.update { s -> if (s is Step.QboReview && s.companyName == name) s.copy(preview = preview) else s }
-        }
-    }
-
-    fun saveQbo() {
-        val r = _step.value as? Step.QboReview ?: return
-        if (r.companyName.isBlank()) return
-        _step.value = Step.Saving
-        viewModelScope.launch {
-            _step.value = try {
-                val userId = users.currentUserId() ?: throw IllegalStateException("Please sign in first.")
-                val result = qbo.import(userId, r.draft, r.companyName.trim())
-                Step.QboDone(result, r.companyName.trim(), r.draft.kind)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Step.Problem("Nothing was saved: ${e.message ?: e.javaClass.simpleName}")
             }
         }
     }
@@ -295,6 +232,11 @@ class BankImportViewModel @Inject constructor(
         if (s is Step.Review) s.copy(confirmed = if (key in s.confirmed) s.confirmed - key else s.confirmed + key) else s
     }
 
+    /** [businessName] null = not a business account; "" = business, name not typed. */
+    fun setBusiness(accountKey: String, businessName: String?) = _step.update { s ->
+        if (s is Step.Review) s.copy(business = if (businessName == null) s.business - accountKey else s.business + (accountKey to businessName)) else s
+    }
+
     fun onBankNameChange(name: String) = _step.update { s -> if (s is Step.Review) s.copy(bankName = name.take(80)) else s }
 
     fun save() {
@@ -308,7 +250,7 @@ class BankImportViewModel @Inject constructor(
                 val skip = unticked.mapTo(HashSet()) { it.key }
                 // Left unticked = the same transaction as the vault's copy, which takes the file's details.
                 val sameAs = unticked.associate { it.key to it.existingId }
-                val result = importer.import(userId, review.draft, review.keep, review.bankName.trim(), skip, sameAs)
+                val result = importer.import(userId, review.draft, review.keep, review.bankName.trim(), skip, sameAs, review.business)
                 // Confirmed once: the next file with this bank's layout skips the guessing.
                 review.columns?.let { runCatching { layouts.save(it.file.signature, it.layout) } }
                 Step.Done(result, review.bankName.trim())

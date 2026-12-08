@@ -96,13 +96,6 @@ fun BankImportScreen(
                     }
                 }
             }
-            (step as? Step.QboReview)?.let { r ->
-                Box(Modifier.fillMaxWidth().background(AppColors.LightBackground).navigationBarsPadding().padding(16.dp)) {
-                    Button(onClick = viewModel::saveQbo, enabled = r.companyName.isNotBlank() && r.preview != null, modifier = Modifier.fillMaxWidth()) {
-                        Text(qboSaveLabel(r))
-                    }
-                }
-            }
             (step as? Step.Review)?.let { review ->
                 Box(Modifier.fillMaxWidth().background(AppColors.LightBackground).navigationBarsPadding().padding(16.dp)) {
                     val ready = review.keep.isNotEmpty() && review.bankName.isNotBlank()
@@ -140,10 +133,9 @@ fun BankImportScreen(
                     onToggleDuplicate = viewModel::toggleDuplicate,
                     onBankName = viewModel::onBankNameChange,
                     onChangeColumns = viewModel::backToColumns,
+                    onBusiness = viewModel::setBusiness,
                 )
                 is Step.Done -> Done(s, onAskAgent = onAskAgent, onAnother = viewModel::startOver, onClose = onBack)
-                is Step.QboReview -> QboReview(s, onCompanyName = viewModel::onCompanyNameChange)
-                is Step.QboDone -> QboDone(s, onAnother = viewModel::startOver, onClose = onBack)
                 is Step.Problem -> Problem(s.message, onChoose = { viewModel.startOver(); choose() })
             }
         }
@@ -166,7 +158,7 @@ private fun ChooseFile(onChoose: () -> Unit) {
         PrivacyNote("You never give the app your bank password. The file is read on this phone, nothing is uploaded, and only the last 4 digits of account numbers are kept.")
         Text("Works with files from most banks and brokerages: checking, savings, credit cards and investment accounts (cash and total value).", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
         Text(
-            "QuickBooks Online: in Reports, run Transaction Detail by Account (or Transaction List by Date), Account List, or the Vendor / Customer Contact List, then Export to Excel and pick that file here.",
+            "QuickBooks Online: on the bank transactions (Banking) page, pick the account and export its transactions; pick that file here. QuickBooks' payee, category and Business / Personal come along.",
             style = MaterialTheme.typography.bodySmall, color = Color.Gray,
         )
         Spacer(Modifier.height(8.dp))
@@ -202,6 +194,7 @@ private fun Review(
     onToggleDuplicate: (TransactionKey) -> Unit,
     onBankName: (String) -> Unit,
     onChangeColumns: () -> Unit,
+    onBusiness: (accountKey: String, businessName: String?) -> Unit,
 ) {
     val d = review.draft
     LazyColumn(
@@ -249,6 +242,12 @@ private fun Review(
                     Text(account.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = AppColors.BrandText)
                     Text(summary(account), style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                     balanceLine(account)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AppColors.BrandText) }
+                    if (account.key in review.keep) {
+                        BusinessChoice(
+                            businessName = review.business[account.key],
+                            onChange = { onBusiness(account.key, it) },
+                        )
+                    }
                 }
             }
         }
@@ -287,6 +286,31 @@ private fun Review(
                 }
             }
         }
+    }
+}
+
+/**
+ * "Business account", with the business's name once ticked. Unticked leaves an account already in the
+ * vault as it is; its own screen changes it.
+ */
+@Composable
+private fun BusinessChoice(businessName: String?, onChange: (String?) -> Unit) {
+    val ticked = businessName != null
+    Row(
+        Modifier.fillMaxWidth().clickable { onChange(if (ticked) null else "") },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(checked = ticked, onCheckedChange = { onChange(if (it) "" else null) })
+        Text("Business account", style = MaterialTheme.typography.bodySmall, color = AppColors.BrandText)
+    }
+    if (ticked) {
+        OutlinedTextField(
+            value = businessName.orEmpty(),
+            onValueChange = { onChange(it.take(80)) },
+            label = { Text("Business name (optional)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 

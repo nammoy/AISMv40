@@ -1,6 +1,7 @@
 package com.app.aisheildme.namtran.tier4_vendor.csv
 
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankAccountType
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankAccountUse
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankTransactionType
 import com.app.aisheildme.namtran.tier4_vendor.ofx.BankFileException
 import kotlinx.serialization.json.Json
@@ -112,6 +113,29 @@ class CsvBankFileReaderTest {
         assertEquals(BankTransactionType.CREDIT, byDate.getValue("2026-11-24").type) // a return is money back
     }
 
+    @Test fun quickbooks_bank_page_export_keeps_payee_category_purpose_and_spots_transfers() {
+        val f = resource("demo-quickbooks-bank.csv")
+        val g = f.guess
+        assertEquals(listOf("Date", "Bank description", "Spent", "Received", "From/To", "Purpose", "Match/Categorize"), f.columnNames)
+        assertEquals(listOf(0, 1, 2, 3, 4, 5, 6), listOf(g.date, g.description, g.debit, g.credit, g.payee, g.purpose, g.category))
+        val ts = f.read(g).transactions
+        assertEquals(5, ts.size)
+        val byName = ts.associateBy { it.description }
+        with(byName.getValue("Corner Bistro")) {
+            assertEquals(-14.83, amount, 0.0)
+            assertEquals("Meals", category)
+            assertEquals(BankAccountUse.BUSINESS, purpose)
+            assertEquals(BankTransactionType.DEBIT, type)
+        }
+        assertEquals("No From/To: the bank's description is the payee", "North Field Studio", byName.getValue("North Field Studio").merchant)
+        assertEquals("From/To is the payee", "Grocer Co", byName.getValue("Grocer Co #12").merchant)
+        assertNull("No Purpose: follows the account", byName.getValue("Grocer Co #12").purpose)
+        assertEquals(BankAccountUse.PERSONAL, byName.getValue("Stream Plus").purpose)
+        with(byName.getValue("Payment Thank You")) {
+            assertEquals(1250.0, amount, 0.0)
+            assertEquals("Filed under one of the user's accounts: a transfer, not income or spending", BankTransactionType.TRANSFER, type)
+        }
+    }
     @Test fun ids_come_from_the_posted_date_so_an_earlier_import_matches() {
         val text = "Transaction Date,Post Date,Description,Amount\n11/28/2026,11/29/2026,CORNER COFFEE,-4.50\n11/27/2026,11/28/2026,BUS,-2.75\n"
         val f = open(text)

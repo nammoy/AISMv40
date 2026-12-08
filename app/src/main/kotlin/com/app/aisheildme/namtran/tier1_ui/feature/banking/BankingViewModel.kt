@@ -9,6 +9,7 @@ import com.app.aisheildme.namtran.tier1_ui.feature.bankimport.BankFileIds
 import com.app.aisheildme.namtran.tier1_ui.navigation.BankAccountRoute
 import com.app.aisheildme.namtran.tier2_vault.bankimport.BankFileImporter
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankAccountRow
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankAccountUse
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankTransactionRow
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.CommerceDao
 import com.app.aisheildme.namtran.tier2_vault.data.repository.VaultUserRepository
@@ -83,6 +84,10 @@ class BankAccountViewModel @Inject constructor(
     private val _removal = MutableStateFlow<FileRemoval>(FileRemoval.Idle)
     val removal: StateFlow<FileRemoval> = _removal.asStateFlow()
 
+    /** The account itself (for its personal / business label); null until read. */
+    private val _account = MutableStateFlow<BankAccountRow?>(null)
+    val account: StateFlow<BankAccountRow?> = _account.asStateFlow()
+
     init {
         reload()
     }
@@ -91,7 +96,23 @@ class BankAccountViewModel @Inject constructor(
         viewModelScope.launch {
             _transactions.value = load {
                 val userId = users.currentUserId() ?: return@load VaultList.Problem("Please sign in first.")
+                _account.value = commerce.bankAccounts(userId).firstOrNull { it.bank_account_id == route.accountId }
                 VaultList.Ready(commerce.accountTransactions(userId, route.accountId, LIMIT))
+            }
+        }
+    }
+
+    /**
+     * Marks the account as a business account (with the business's name, blank for none) or back to
+     * personal. Transactions whose source said otherwise (QuickBooks' Purpose) keep their own label.
+     */
+    fun setUse(use: BankAccountUse, businessName: String? = null) {
+        viewModelScope.launch {
+            runCatching {
+                val userId = users.currentUserId() ?: return@launch
+                val name = if (use == BankAccountUse.BUSINESS) businessName?.trim()?.take(80)?.ifEmpty { null } else null
+                commerce.setAccountUse(userId, route.accountId, use, name)
+                _account.value = commerce.bankAccounts(userId).firstOrNull { it.bank_account_id == route.accountId }
             }
         }
     }

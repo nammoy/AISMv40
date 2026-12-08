@@ -14,11 +14,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -34,6 +39,7 @@ import com.app.aisheildme.namtran.tier1_ui.designsystem.component.RecordRow
 import com.app.aisheildme.namtran.tier1_ui.designsystem.component.SettingsRow
 import com.app.aisheildme.namtran.tier1_ui.designsystem.component.SimpleAppBar
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankAccountRow
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankAccountUse
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankTransactionRow
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankTransactionType
 import java.text.NumberFormat
@@ -89,7 +95,9 @@ fun BankingScreen(
                         items(s.items, key = { it.bank_account_id }) { account ->
                             RecordRow(
                                 title = account.title,
-                                subtitle = account.institution + if (account.closed_date != null) " · closed" else "",
+                                subtitle = account.institution +
+                                    (if (account.account_use == BankAccountUse.BUSINESS) " · business" + (account.business_name?.let { " ($it)" } ?: "") else "") +
+                                    if (account.closed_date != null) " · closed" else "",
                                 trailingText = balanceText(account),
                                 fallbackInitial = account.institution.take(1),
                                 onClick = { onOpenAccount(account) },
@@ -110,6 +118,7 @@ fun BankAccountScreen(
 ) {
     val transactions by viewModel.transactions.collectAsStateWithLifecycle()
     val removal by viewModel.removal.collectAsStateWithLifecycle()
+    val account by viewModel.account.collectAsStateWithLifecycle()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { viewModel.onRemoveFileChosen(it) }
 
     RemovalDialog(removal, onConfirm = viewModel::confirmRemoval, onDismiss = viewModel::dismissRemoval)
@@ -136,6 +145,9 @@ fun BankAccountScreen(
                             modifier = Modifier.padding(bottom = 8.dp),
                         )
                     }
+                    account?.let { a ->
+                        item { AccountUseRows(a, onSet = viewModel::setUse) }
+                    }
                     if (s.items.size == BankAccountViewModel.LIMIT) {
                         item {
                             Text(
@@ -153,6 +165,57 @@ fun BankAccountScreen(
                 }
             }
         }
+    }
+}
+
+/** "Business account" switch, and the business's name once it is one. */
+@Composable
+private fun AccountUseRows(a: BankAccountRow, onSet: (BankAccountUse, String?) -> Unit) {
+    val business = a.account_use == BankAccountUse.BUSINESS
+    var editing by remember { mutableStateOf(false) }
+    Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SettingsRow(
+            title = "Business account",
+            subtitle = if (business) {
+                "Left out of your personal spending; ask about \"business spending\" to see it"
+            } else {
+                "Turn on if this account is for a business, so its spending isn't counted as yours"
+            },
+            onClick = { onSet(if (business) BankAccountUse.PERSONAL else BankAccountUse.BUSINESS, a.business_name) },
+            trailing = {
+                Switch(
+                    checked = business,
+                    onCheckedChange = { onSet(if (it) BankAccountUse.BUSINESS else BankAccountUse.PERSONAL, a.business_name) },
+                )
+            },
+        )
+        if (business) {
+            SettingsRow(
+                title = "Business name",
+                subtitle = a.business_name ?: "Not given (optional)",
+                onClick = { editing = true },
+            )
+        }
+    }
+    if (editing) {
+        var text by remember { mutableStateOf(a.business_name.orEmpty()) }
+        AlertDialog(
+            onDismissRequest = { editing = false },
+            title = { Text("Business name", fontWeight = FontWeight.Bold) },
+            text = {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it.take(80) },
+                    placeholder = { Text("For example Tran Consulting LLC") },
+                    singleLine = true,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { onSet(BankAccountUse.BUSINESS, text); editing = false }) { Text("Save", color = AppColors.BrandBlue) }
+            },
+            dismissButton = { TextButton(onClick = { editing = false }) { Text("Cancel", color = AppColors.TextHint) } },
+            containerColor = AppColors.LightSurface,
+        )
     }
 }
 
@@ -225,6 +288,7 @@ private fun details(t: BankTransactionRow): String = buildString {
     t.bank_category?.let { append(" · ").append(it) }
     val bankWord = t.bank_type?.takeIf { it.any(Char::isLowerCase) } // "Sale", "Return"; not OFX codes like "POS"
     append(bankWord?.let { " · $it" } ?: kindLabel(t.transaction_type))
+    if (t.purpose == BankAccountUse.BUSINESS) append(" · business")
 }
 
 private fun kindLabel(type: BankTransactionType): String = when (type) {

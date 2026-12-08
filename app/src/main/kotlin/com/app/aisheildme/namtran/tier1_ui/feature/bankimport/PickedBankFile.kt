@@ -7,7 +7,6 @@ import com.app.aisheildme.namtran.tier4_vendor.csv.CsvBankFileReader
 import com.app.aisheildme.namtran.tier4_vendor.csv.CsvLayoutStore
 import com.app.aisheildme.namtran.tier4_vendor.ofx.BankFileException
 import com.app.aisheildme.namtran.tier4_vendor.ofx.OfxFileReader
-import com.app.aisheildme.namtran.tier4_vendor.qbo.QboReportReader
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -59,11 +58,7 @@ class BankFileIds @Inject constructor(
             return account.transactions.map { it.externalId }
         }
         val reader = CsvBankFileReader()
-        val rows = reader.rows(bytes, name)
-        if (QboReportReader().detect(rows) != null) {
-            throw BankFileException("\"$name\" is a QuickBooks report. It was saved with your QuickBooks company, not into a bank account.")
-        }
-        val file = reader.open(rows, name, requireGuess = false)
+        val file = reader.open(reader.rows(bytes, name), name, requireGuess = false)
         val layout = layouts.find(file.signature)?.takeIf { it.fits(file.columnCount) } ?: file.guessOrNull
             ?: throw BankFileException("This phone doesn't know the columns of \"$name\", so it can't tell which transactions came from it.")
         return file.read(layout).transactions.map { it.externalId }

@@ -1,6 +1,7 @@
 package com.app.aisheildme.namtran.tier2_vault.bankimport
 
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankAccountType
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankAccountUse
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankTransactionType
 
 /**
@@ -60,4 +61,6 @@ data class ImportedBankTransaction(
     val category: String? = null,
     /** The bank's own type word ("Sale", "Return", OFX "POS"); [type] is the vault's reading of it. */
     val bankType: String? = null,
+    /** Business or personal for this transaction, when the file says (QuickBooks' Purpose column). */
+    val purpose: BankAccountUse? = null,
 )

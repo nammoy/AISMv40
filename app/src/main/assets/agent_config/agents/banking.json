@@ -2,15 +2,15 @@
   "agent": {
     "code": "BANKING",
     "display_name": "Banking",
-    "description": "Spending, balances, subscriptions and charges from bank, bookkeeping and credit data",
-    "vault_domains": ["BANKING", "QBO", "CREDIT_KARMA"],
+    "description": "Spending, balances, subscriptions and charges from bank and credit data, personal or business",
+    "vault_domains": ["BANKING", "CREDIT_KARMA"],
     "sort_order": 2
   },
   "intents": [
     {
       "name": "SPENDING_SUMMARY",
       "description": "how much the user spent, or on what",
-      "slots": ["time_range"],
+      "slots": ["time_range", "purpose"],
       "workflow": "banking.spending_summary",
       "terms": {
         "all": [["spend*", "spent", "expense*", "money going", "where is my money"]]
@@ -19,6 +19,7 @@
     {
       "name": "ACCOUNT_BALANCE",
       "description": "how much money is in the user's bank accounts",
+      "slots": ["purpose"],
       "workflow": "banking.account_balance",
       "terms": {
         "all": [["balance*", "how much money", "how much is in", "money do i have"]],
@@ -31,6 +32,7 @@
     {
       "name": "LIST_SUBSCRIPTIONS",
       "description": "recurring payments and subscriptions",
+      "slots": ["purpose"],
       "workflow": "banking.list_subscriptions",
       "terms": {
         "all": [[
@@ -42,7 +44,7 @@
     {
       "name": "EXPLAIN_CHARGE",
       "description": "what a specific charge or transaction was",
-      "slots": ["time_range"],
+      "slots": ["time_range", "purpose"],
       "workflow": "banking.explain_charge",
       "terms": {
         "all": [["charge*", "charged", "transaction*", "payment*"]],
@@ -65,42 +67,44 @@
     {
       "code": "vault.banking.accounts",
       "kind": "VAULT_READ",
-      "description": "Open bank accounts with their bank and balance; never account numbers",
+      "description": "Open bank accounts with their bank and balance, business ones marked (purpose: business / personal / all); never account numbers",
       "vault_domain": "BANKING",
       "data_categories": ["finance.account_summary"],
       "side_effect": "NONE",
+      "input_schema": { "purpose": "string?" },
       "output_schema": { "text": "string", "records": "number" },
       "impl_key": "vault.banking.accounts"
     },
     {
       "code": "vault.banking.spending",
       "kind": "VAULT_READ",
-      "description": "Money spent in a time range (default the last 30 days), with the biggest merchants",
+      "description": "Money spent in a time range (default the last 30 days), with the biggest merchants; personal unless purpose says business or all",
       "vault_domain": "BANKING",
       "data_categories": ["finance.transactions"],
       "side_effect": "NONE",
-      "input_schema": { "time_range": "string?" },
+      "input_schema": { "time_range": "string?", "purpose": "string?" },
       "output_schema": { "text": "string", "records": "number" },
       "impl_key": "vault.banking.spending"
     },
     {
       "code": "vault.banking.subscriptions",
       "kind": "VAULT_READ",
-      "description": "Recurring monthly charges found in the last 100 days of transactions",
+      "description": "Recurring monthly charges found in the last 100 days of transactions, business ones marked",
       "vault_domain": "BANKING",
       "data_categories": ["finance.transactions"],
       "side_effect": "NONE",
+      "input_schema": { "purpose": "string?" },
       "output_schema": { "text": "string", "records": "number" },
       "impl_key": "vault.banking.subscriptions"
     },
     {
       "code": "vault.banking.charges",
       "kind": "VAULT_READ",
-      "description": "Charges in a time range (default the last 30 days), newest first, with the account they were on",
+      "description": "Charges in a time range (default the last 30 days), newest first, with the account they were on, business ones marked",
       "vault_domain": "BANKING",
       "data_categories": ["finance.transactions", "finance.account_summary"],
       "side_effect": "NONE",
-      "input_schema": { "time_range": "string?" },
+      "input_schema": { "time_range": "string?", "purpose": "string?" },
       "output_schema": { "text": "string", "records": "number" },
       "impl_key": "vault.banking.charges"
     }
@@ -115,25 +119,25 @@
     {
       "code": "banking.account_balance",
       "steps": [
-        { "type": "TOOL", "tool": "vault.banking.accounts" }
+        { "type": "TOOL", "tool": "vault.banking.accounts", "input": { "purpose": "slot.purpose" } }
       ]
     },
     {
       "code": "banking.spending_summary",
       "steps": [
-        { "type": "TOOL", "tool": "vault.banking.spending", "input": { "time_range": "slot.time_range" } }
+        { "type": "TOOL", "tool": "vault.banking.spending", "input": { "time_range": "slot.time_range", "purpose": "slot.purpose" } }
       ]
     },
     {
       "code": "banking.list_subscriptions",
       "steps": [
-        { "type": "TOOL", "tool": "vault.banking.subscriptions" }
+        { "type": "TOOL", "tool": "vault.banking.subscriptions", "input": { "purpose": "slot.purpose" } }
       ]
     },
     {
       "code": "banking.explain_charge",
       "steps": [
-        { "type": "TOOL", "tool": "vault.banking.charges", "input": { "time_range": "slot.time_range" } }
+        { "type": "TOOL", "tool": "vault.banking.charges", "input": { "time_range": "slot.time_range", "purpose": "slot.purpose" } }
       ]
     },
     {

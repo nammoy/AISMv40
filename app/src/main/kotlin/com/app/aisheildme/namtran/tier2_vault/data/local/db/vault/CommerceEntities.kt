@@ -147,6 +147,10 @@ data class BankAccountEntity(
     @ColumnInfo(defaultValue = "'USD'") val currency_code: String = "USD",
     val opened_date: String? = null,
     val closed_date: String? = null,
+    /** Personal unless the user marks it as a business account; v10. */
+    @ColumnInfo(defaultValue = "'PERSONAL'") val account_use: BankAccountUse = BankAccountUse.PERSONAL,
+    /** The business it belongs to ("Tran Consulting LLC"), for a business account; v10. */
+    val business_name: String? = null,
 )
 
 @Entity(
@@ -174,127 +178,15 @@ data class BankingTransactionEntity(
     val bank_category: String? = null,
     /** The bank's own word for its kind ("Sale", "Return", OFX "POS"); [transaction_type] is the vault's; v9. */
     val bank_type: String? = null,
+    /**
+     * Business or personal for this one transaction, when its source says (QuickBooks' Purpose column);
+     * null means it follows its account's [BankAccountEntity.account_use]; v10.
+     */
+    val purpose: BankAccountUse? = null,
 )
 
-// =========================================================
-// 8. QUICKBOOKS ONLINE FINANCIAL DATABASE
-// =========================================================
-
-@Entity(
-    tableName = "qbo_company",
-    foreignKeys = [
-        ForeignKey(IndividualUserEntity::class, ["user_id"], ["user_id"], onDelete = CASCADE),
-        ForeignKey(OrganizationEntity::class, ["organization_id"], ["organization_id"]),
-    ],
-    indices = [Index(value = ["realm_id"], unique = true), Index("user_id"), Index("organization_id")],
-)
-data class QboCompanyEntity(
-    @PrimaryKey(autoGenerate = true) val qbo_company_id: Long = 0,
-    val user_id: Long,
-    val organization_id: Long? = null,
-    val realm_id: String,
-    val company_name: String,
-    @ColumnInfo(defaultValue = "'USD'") val base_currency_code: String = "USD",
-    val connected_at: String? = null,
-)
-
-@Entity(
-    tableName = "qbo_account",
-    foreignKeys = [
-        ForeignKey(QboCompanyEntity::class, ["qbo_company_id"], ["qbo_company_id"], onDelete = CASCADE),
-    ],
-    indices = [Index(value = ["qbo_company_id", "qbo_external_id"], unique = true)],
-)
-data class QboAccountEntity(
-    @PrimaryKey(autoGenerate = true) val qbo_account_id: Long = 0,
-    val qbo_company_id: Long,
-    val qbo_external_id: String,
-    val account_name: String,
-    val account_type: String,
-    val account_subtype: String? = null,
-    @ColumnInfo(defaultValue = "1") val active: Boolean = true,
-)
-
-@Entity(
-    tableName = "qbo_customer",
-    foreignKeys = [
-        ForeignKey(QboCompanyEntity::class, ["qbo_company_id"], ["qbo_company_id"], onDelete = CASCADE),
-    ],
-    indices = [Index(value = ["qbo_company_id", "qbo_external_id"], unique = true)],
-)
-data class QboCustomerEntity(
-    @PrimaryKey(autoGenerate = true) val qbo_customer_id: Long = 0,
-    val qbo_company_id: Long,
-    val qbo_external_id: String,
-    val display_name: String,
-    val email: String? = null,
-    val phone: String? = null,
-    @ColumnInfo(defaultValue = "1") val active: Boolean = true,
-)
-
-@Entity(
-    tableName = "qbo_vendor",
-    foreignKeys = [
-        ForeignKey(QboCompanyEntity::class, ["qbo_company_id"], ["qbo_company_id"], onDelete = CASCADE),
-    ],
-    indices = [Index(value = ["qbo_company_id", "qbo_external_id"], unique = true)],
-)
-data class QboVendorEntity(
-    @PrimaryKey(autoGenerate = true) val qbo_vendor_id: Long = 0,
-    val qbo_company_id: Long,
-    val qbo_external_id: String,
-    val display_name: String,
-    val email: String? = null,
-    val phone: String? = null,
-    @ColumnInfo(defaultValue = "1") val active: Boolean = true,
-)
-
-@Entity(
-    tableName = "qbo_transaction",
-    foreignKeys = [
-        ForeignKey(QboCompanyEntity::class, ["qbo_company_id"], ["qbo_company_id"], onDelete = CASCADE),
-        ForeignKey(QboCustomerEntity::class, ["qbo_customer_id"], ["qbo_customer_id"]),
-        ForeignKey(QboVendorEntity::class, ["qbo_vendor_id"], ["qbo_vendor_id"]),
-    ],
-    indices = [
-        Index(value = ["qbo_company_id", "qbo_external_id"], unique = true),
-        Index(value = ["qbo_company_id", "transaction_date"], name = "idx_qbo_txn_company_date"),
-        Index("qbo_customer_id"),
-        Index("qbo_vendor_id"),
-    ],
-)
-data class QboTransactionEntity(
-    @PrimaryKey(autoGenerate = true) val qbo_transaction_id: Long = 0,
-    val qbo_company_id: Long,
-    val qbo_external_id: String,
-    val transaction_type: QboTransactionType,
-    val transaction_date: String,
-    val due_date: String? = null,
-    @ColumnInfo(defaultValue = "0") val total_amount: Double = 0.0,
-    @ColumnInfo(defaultValue = "'USD'") val currency_code: String = "USD",
-    val qbo_customer_id: Long? = null,
-    val qbo_vendor_id: Long? = null,
-)
-
-@Entity(
-    tableName = "qbo_transaction_line",
-    foreignKeys = [
-        ForeignKey(QboTransactionEntity::class, ["qbo_transaction_id"], ["qbo_transaction_id"], onDelete = CASCADE),
-        ForeignKey(QboAccountEntity::class, ["qbo_account_id"], ["qbo_account_id"]),
-    ],
-    indices = [
-        Index(value = ["qbo_transaction_id", "line_number"], unique = true),
-        Index("qbo_account_id"),
-    ],
-)
-data class QboTransactionLineEntity(
-    @PrimaryKey(autoGenerate = true) val qbo_transaction_line_id: Long = 0,
-    val qbo_transaction_id: Long,
-    val qbo_account_id: Long? = null,
-    val line_number: Long,
-    val description: String? = null,
-    @ColumnInfo(defaultValue = "0") val amount: Double = 0.0,
-)
+// 8. QuickBooks Online: its tables were removed in v10. QuickBooks only feeds bank accounts, so its
+// bank lines are imported into banking_transaction like any bank file (decided 2026-12-07).
 
 // =========================================================
 // 9. CREDIT KARMA / CREDIT MONITORING DATABASE

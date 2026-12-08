@@ -2,6 +2,8 @@ package com.app.aisheildme.namtran.tier2_vault.data.local.db
 
 import androidx.room.AutoMigration
 import androidx.room.Database
+import androidx.room.DeleteColumn
+import androidx.room.DeleteTable
 import androidx.room.RoomDatabase
 import androidx.room.migration.AutoMigrationSpec
 import androidx.sqlite.db.SupportSQLiteDatabase
@@ -33,12 +35,6 @@ import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.FinanceDao
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.ProductCatalogEntity
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.PurchaseLineItemEntity
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.PurchaseOrderEntity
-import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.QboAccountEntity
-import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.QboCompanyEntity
-import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.QboCustomerEntity
-import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.QboTransactionEntity
-import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.QboTransactionLineEntity
-import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.QboVendorEntity
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.RetailPreferenceEntity
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.RetailProfileEntity
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.RetailReturnEntity
@@ -79,7 +75,7 @@ import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.VendorConnecti
 /**
  * AI-ShieldMe Private Vault: the 3NF schema (ai_shieldme_3nf_schema-Complete) on Room/SQLite.
  *
- * Version history (every step only ADDS tables; existing rows are never touched):
+ * Version history (steps 2-9 only ADD tables or columns; existing rows are never touched):
  *  1  checkin_ai_summaries (original)
  *  2  core: individual_user, contacts, address, organization, vendor_connection, consent_rule,
  *     user_domain_record_link, ai_request_log
@@ -90,11 +86,14 @@ import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.VendorConnecti
  *  7  negotiator_task: Tier 3 (AI Negotiator) task state, so a task survives process death
  *  8  conversation_history, execution_log; consent_rule.agent_code (agent framework step 2.0e)
  *  9  banking_transaction.bank_category, bank_type: the bank's own category and type words (bank file import)
+ * 10  the first step that REMOVES: the qbo_* tables and insurance_premium.qbo_transaction_id go (QuickBooks only
+ *     feeds bank accounts, into banking_transaction); adds bank_account.account_use + business_name and
+ *     banking_transaction.purpose (personal / business)
  *
  * File name is kept as "checkin_history.db" so existing installs upgrade in place.
  */
 @Database(
-    version = 9,
+    version = 10,
     exportSchema = true,
     entities = [
         CheckInSummaryEntity::class,
@@ -121,7 +120,7 @@ import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.VendorConnecti
         FhirResourceTypeEntity::class,
         FhirResourceEntity::class,
         FhirResourceLinkEntity::class,
-        // v4 purchase / retail / banking / QuickBooks Online / Credit Karma
+        // v4 purchase / retail / banking / Credit Karma (the QuickBooks Online tables were removed in v10)
         PurchaseOrderEntity::class,
         ProductCatalogEntity::class,
         PurchaseLineItemEntity::class,
@@ -130,12 +129,6 @@ import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.VendorConnecti
         RetailReturnEntity::class,
         BankAccountEntity::class,
         BankingTransactionEntity::class,
-        QboCompanyEntity::class,
-        QboAccountEntity::class,
-        QboCustomerEntity::class,
-        QboVendorEntity::class,
-        QboTransactionEntity::class,
-        QboTransactionLineEntity::class,
         CreditKarmaProfileEntity::class,
         CreditBureauEntity::class,
         CreditScoreModelEntity::class,
@@ -176,6 +169,7 @@ import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.VendorConnecti
         AutoMigration(from = 6, to = 7, spec = AppDatabase.VaultExtrasSpec::class),
         AutoMigration(from = 7, to = 8, spec = AppDatabase.VaultExtrasSpec::class),
         AutoMigration(from = 8, to = 9, spec = AppDatabase.VaultExtrasSpec::class),
+        AutoMigration(from = 9, to = 10, spec = AppDatabase.DropQuickBooksSpec::class),
     ],
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -191,6 +185,22 @@ abstract class AppDatabase : RoomDatabase() {
 
     /** After each auto-migration: add CHECK triggers + seed rows for the tables now present. */
     class VaultExtrasSpec : AutoMigrationSpec {
+        override fun onPostMigrate(db: SupportSQLiteDatabase) = VaultSchemaExtras.apply(db)
+    }
+
+    /**
+     * v10: QuickBooks only feeds bank accounts, so its own tables go (they only ever held demo imports).
+     * Room rebuilds insurance_premium without qbo_transaction_id, which drops that table's triggers;
+     * [VaultSchemaExtras.apply] puts them back.
+     */
+    @DeleteTable(tableName = "qbo_transaction_line")
+    @DeleteTable(tableName = "qbo_transaction")
+    @DeleteTable(tableName = "qbo_account")
+    @DeleteTable(tableName = "qbo_customer")
+    @DeleteTable(tableName = "qbo_vendor")
+    @DeleteTable(tableName = "qbo_company")
+    @DeleteColumn(tableName = "insurance_premium", columnName = "qbo_transaction_id")
+    class DropQuickBooksSpec : AutoMigrationSpec {
         override fun onPostMigrate(db: SupportSQLiteDatabase) = VaultSchemaExtras.apply(db)
     }
 

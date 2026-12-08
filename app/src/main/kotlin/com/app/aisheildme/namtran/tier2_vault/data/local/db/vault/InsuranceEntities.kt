@@ -169,13 +169,11 @@ data class InsurancePolicyCoverageEntity(
             parentColumns = ["banking_transaction_id"],
             childColumns = ["bank_transaction_id"],
         ),
-        ForeignKey(QboTransactionEntity::class, ["qbo_transaction_id"], ["qbo_transaction_id"]),
     ],
     indices = [
         Index(value = ["insurance_policy_id", "billing_period_start", "billing_period_end"], unique = true),
         Index(value = ["insurance_policy_id", "payment_due_date"], name = "idx_ins_premium_policy_due"),
         Index("bank_transaction_id"),
-        Index("qbo_transaction_id"),
     ],
 )
 data class InsurancePremiumEntity(
@@ -189,7 +187,6 @@ data class InsurancePremiumEntity(
     @ColumnInfo(defaultValue = "'DUE'")
     val payment_status: PremiumPaymentStatus = PremiumPaymentStatus.DUE,
     val bank_transaction_id: Long? = null,
-    val qbo_transaction_id: Long? = null,
 )
 
 @Entity(

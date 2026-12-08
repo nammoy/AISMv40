@@ -3,6 +3,7 @@ package com.app.aisheildme.namtran.tier2_vault.bankimport
 import androidx.room.withTransaction
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.AppDatabase
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankAccountEntity
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankAccountUse
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankTransactionType
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankingTransactionEntity
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.ImportTargetRow
@@ -97,6 +98,8 @@ class BankFileImporter @Inject constructor(
         institution: String,
         skip: Set<TransactionKey> = emptySet(),
         sameAs: Map<TransactionKey, Long> = emptyMap(),
+        /** Accounts the user marked as business accounts, by key, with the business's name (blank = none given). */
+        business: Map<String, String> = emptyMap(),
     ): Result = db.withTransaction {
         val commerce = db.commerceDao()
         val bankName = institution.trim().ifEmpty { draft.institution ?: UNKNOWN_BANK }
@@ -113,6 +116,7 @@ class BankFileImporter @Inject constructor(
                     currency_code = account.currency,
                 ),
             )
+            business[account.key]?.let { name -> commerce.setAccountUse(accountId, BankAccountUse.BUSINESS, name.trim().ifEmpty { null }) }
             result = if (existing == null) result.copy(accountsAdded = result.accountsAdded + 1) else result.copy(accountsUpdated = result.accountsUpdated + 1)
 
             val lastBefore = commerce.lastTransactionDate(accountId, BALANCE_ADJUSTMENT)
@@ -121,7 +125,7 @@ class BankFileImporter @Inject constructor(
             for (t in account.transactions) {
                 if (t.externalId in known) {
                     val filled = if (t.externalId == BALANCE_ADJUSTMENT) 0 else {
-                        val details = commerce.fillTransactionDetails(accountId, t.externalId, t.date, t.postedDate, t.category, t.bankType)
+                        val details = commerce.fillTransactionDetails(accountId, t.externalId, t.date, t.postedDate, t.category, t.bankType, t.purpose)
                         val text = commerce.refreshMadeUpDescription(accountId, t.externalId, t.description, t.merchant, "$MADE_UP_CSV_ID%")
                         if (details + text > 0) 1 else 0
                     }
@@ -132,7 +136,7 @@ class BankFileImporter @Inject constructor(
                 if (key in skip) {
                     var filled = 0
                     sameAs[key]?.let { existingId ->
-                        filled = commerce.fillTransactionDetailsById(existingId, accountId, t.date, t.postedDate, t.category, t.bankType)
+                        filled = commerce.fillTransactionDetailsById(existingId, accountId, t.date, t.postedDate, t.category, t.bankType, t.purpose)
                         if (t.externalId.startsWith(MADE_UP_CSV_ID) &&
                             commerce.adoptMadeUpId(existingId, accountId, t.externalId, "$MADE_UP_CSV_ID%") > 0
                         ) {
@@ -151,6 +155,7 @@ class BankFileImporter @Inject constructor(
                         description = t.description, amount = t.amount, currency_code = account.currency,
                         merchant_name = t.merchant, external_transaction_id = t.externalId,
                         posted_date = t.postedDate, bank_category = t.category, bank_type = t.bankType,
+                        purpose = t.purpose,
                     ),
                 )
                 addedSum += t.amount

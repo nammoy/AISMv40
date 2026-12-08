@@ -43,7 +43,7 @@ class CsvLayoutStore @Inject constructor(
     private fun key(signature: String) = stringPreferencesKey("$VERSION|$signature")
 
     private companion object {
-        /** 2: posted date and category columns. */
-        const val VERSION = 2
+        /** 2: posted date and category columns. 3: payee and purpose columns (QuickBooks' bank export). */
+        const val VERSION = 3
     }
 }

@@ -48,14 +48,12 @@ object VaultSchemaExtras {
         check<MedicationStatus>("user_medication", "status"),
         check<AllergySeverity>("allergy", "severity"),
         check<VitalType>("vital_sign", "vital_type"),
-        // Banking / FHIR / QBO
+        // Banking / FHIR
         check<BankAccountType>("bank_account", "account_type"),
+        check<BankAccountUse>("bank_account", "account_use"),
         check<BankTransactionType>("banking_transaction", "transaction_type"),
+        check<BankAccountUse>("banking_transaction", "purpose"),
         check<FhirLinkType>("fhir_resource_link", "link_type"),
-        bool("qbo_account", "active"),
-        bool("qbo_customer", "active"),
-        bool("qbo_vendor", "active"),
-        check<QboTransactionType>("qbo_transaction", "transaction_type"),
         // Credit Karma
         check<CreditProfileStatus>("credit_karma_profile", "profile_status"),
         check<CreditBureauName>("credit_bureau", "bureau_name"),

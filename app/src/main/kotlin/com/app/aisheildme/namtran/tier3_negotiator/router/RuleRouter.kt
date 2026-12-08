@@ -114,7 +114,23 @@ internal object SlotExtractor {
         if (Slot.DOCTOR_NAME in wanted) {
             DOCTOR_NAME.find(original)?.groupValues?.get(1)?.let { put(Slot.DOCTOR_NAME.key, it) }
         }
+        if (Slot.PURPOSE in wanted) purpose(text)?.let { put(Slot.PURPOSE.key, it) }
     }
+
+    /** "business and personal" / "all accounts" -> all; "business", "LLC" -> business; "personal" -> personal. */
+    fun purpose(text: Normalized): String? = when {
+        ALL_PURPOSES.any(text::has) -> "all"
+        BUSINESS_WORDS.any(text::has) -> "business"
+        PERSONAL_WORDS.any(text::has) -> "personal"
+        else -> null
+    }
+
+    private val ALL_PURPOSES = listOf(
+        "business and personal", "personal and business", "all accounts", "all my accounts", "all of my accounts",
+        "including business", "including my business", "with business",
+    )
+    private val BUSINESS_WORDS = listOf("business*", "llc")
+    private val PERSONAL_WORDS = listOf("personal", "personally")
 }
 
 /**

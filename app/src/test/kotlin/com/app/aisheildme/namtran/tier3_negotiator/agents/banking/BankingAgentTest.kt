@@ -6,6 +6,7 @@ import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.AiDecision
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.AiRequestDomain
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankAccountEntity
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankAccountType
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankAccountUse
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankTransactionType
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankingTransactionEntity
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.IndividualUserEntity
@@ -171,6 +172,61 @@ class BankingAgentTest {
         assertEquals("Your vault has no open bank accounts.", ask(Banking.ACCOUNT_BALANCE).text)
         assertEquals("I found no recurring monthly charges in your vault.", ask(Banking.LIST_SUBSCRIPTIONS).text)
         assertEquals("I found no charges in the last 30 days in your vault.", ask(Banking.EXPLAIN_CHARGE).text)
+    }
+
+    // ---- Personal and business ----
+
+    private fun firstAmount(text: String) = Regex("""\$([\d,]+\.\d\d)""").find(text)!!.groupValues[1].replace(",", "").toDouble()
+
+    private suspend fun markCardAsBusiness() {
+        val card = db.commerceDao().bankAccounts(userId).single { it.account_type == BankAccountType.CREDIT_CARD && it.closed_date == null }
+        db.commerceDao().setAccountUse(card.bank_account_id, BankAccountUse.BUSINESS, "Tran Consulting LLC")
+    }
+
+    @Test fun business_spending_is_left_out_unless_asked_and_the_answer_says_so() = runTest {
+        withSamples()
+        val all = ask(Banking.SPENDING_SUMMARY, mapOf("purpose" to "all")).text
+        assertTrue(all, all.startsWith("You spent (personal and business) \$2,119.40 in the last 30 days"))
+        markCardAsBusiness()
+
+        val personal = ask(Banking.SPENDING_SUMMARY).text
+        val business = ask(Banking.SPENDING_SUMMARY, mapOf("purpose" to "business")).text
+        assertTrue(business, business.startsWith("Business spending was "))
+        assertEquals(2119.40, firstAmount(personal) + firstAmount(business), 0.001)
+        assertTrue(personal, personal.lines().last().startsWith("(Business spending of \$") && personal.endsWith("isn't included; ask about business spending to see it.)"))
+        val askedPersonal = ask(Banking.SPENDING_SUMMARY, mapOf("purpose" to "personal")).text
+        assertFalse("Asked for personal: nothing to point out", askedPersonal.contains("isn't included"))
+        assertEquals("I found no business spending next week in your vault.", ask(Banking.SPENDING_SUMMARY, mapOf("time_range" to "next_week", "purpose" to "business")).text)
+    }
+
+    @Test fun accounts_charges_and_subscriptions_show_everything_with_business_marked() = runTest {
+        withSamples()
+        markCardAsBusiness()
+        val accounts = ask(Banking.ACCOUNT_BALANCE).text
+        assertTrue(accounts, accounts.contains("• Cash Back Card (credit card, Harbor Community Bank (sample)): you owe \$97.40 · business (Tran Consulting LLC)"))
+        assertTrue(accounts, accounts.startsWith("You have 3 open accounts:"))
+        val businessOnly = ask(Banking.ACCOUNT_BALANCE, mapOf("purpose" to "business")).text
+        assertTrue(businessOnly, businessOnly.startsWith("You have 1 open business account:"))
+
+        val charges = ask(Banking.EXPLAIN_CHARGE).text.lines()
+        assertEquals("• Nov 30: SQ *BLUEWAVE 8885550134, \$29.99 on Cash Back Card · business", charges[1])
+        assertTrue(charges.any { it.contains("on Everyday Checking") && !it.contains("business") })
+    }
+
+    @Test fun a_transactions_own_purpose_wins_over_its_accounts() = runTest {
+        withSamples()
+        db.openHelper.writableDatabase.execSQL("UPDATE banking_transaction SET purpose = 'BUSINESS' WHERE merchant_name LIKE 'Luigi%' OR description LIKE 'Luigi%'")
+        val business = ask(Banking.SPENDING_SUMMARY, mapOf("purpose" to "business")).text
+        assertTrue(business, business.startsWith("Business spending was \$58.40 in the last 30 days across 1 charge."))
+        assertTrue(ask(Banking.SPENDING_SUMMARY).text.endsWith("(Business spending of \$58.40 isn't included; ask about business spending to see it.)"))
+    }
+
+    @Test fun the_rules_read_whose_money_from_the_question() {
+        val rules = TestSchema.ruleRouter()
+        assertEquals("business", rules.classify("How much did my business spend last month?").slots["purpose"])
+        assertEquals("all", rules.classify("What did I spend across business and personal accounts?").slots["purpose"])
+        assertEquals("personal", rules.classify("How much was my personal spending this month?").slots["purpose"])
+        assertNull(rules.classify("How much did I spend last month?").slots["purpose"])
     }
 
     // ---- Consent ----

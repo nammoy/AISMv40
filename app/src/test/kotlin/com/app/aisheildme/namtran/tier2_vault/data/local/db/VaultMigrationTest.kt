@@ -150,6 +150,40 @@ class VaultMigrationTest {
         }
     }
 
+    @Test
+    fun migrate9To10_dropsTheQuickBooksTablesAndKeepsBankRowsPersonal() {
+        helper.createDatabase(dbName, 9).use { db ->
+            db.execSQL("INSERT INTO individual_user (user_id, first_name, last_name) VALUES (1, 'Ada', 'Lovelace')")
+            db.execSQL("INSERT INTO organization (organization_id, organization_name, organization_type) VALUES (1, 'Harbor', 'BANK')")
+            db.execSQL("INSERT INTO bank_account (bank_account_id, user_id, organization_id, account_type, masked_account_number) VALUES (1, 1, 1, 'CREDIT_CARD', '****1214')")
+            db.execSQL(
+                """INSERT INTO banking_transaction (bank_account_id, transaction_date, transaction_type, description, amount, external_transaction_id)
+                   VALUES (1, '2026-11-29', 'DEBIT', 'CORNER COFFEE', -4.5, 'csv:abc')""",
+            )
+            db.execSQL("INSERT INTO qbo_company (qbo_company_id, user_id, realm_id, company_name) VALUES (1, 1, 'file:1:Harbor Lane', 'Harbor Lane')")
+        }
+        helper.runMigrationsAndValidate(dbName, 10, true).use { db ->
+            assertEquals(0, count(db, "SELECT COUNT(*) FROM sqlite_master WHERE name LIKE 'qbo%'"))
+            val premiumColumns = db.query("PRAGMA table_info(insurance_premium)").use { c -> buildList { while (c.moveToNext()) add(c.getString(1)) } }
+            assertTrue(premiumColumns.toString(), "bank_transaction_id" in premiumColumns && "qbo_transaction_id" !in premiumColumns)
+
+            db.query("SELECT account_use, business_name FROM bank_account").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals("Existing accounts are personal", "PERSONAL", c.getString(0))
+                assertTrue(c.isNull(1))
+            }
+            db.query("SELECT description, purpose FROM banking_transaction").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals("CORNER COFFEE", c.getString(0))
+                assertTrue("A transaction follows its account", c.isNull(1))
+            }
+            db.execSQL("UPDATE bank_account SET account_use = 'BUSINESS', business_name = 'Tran Consulting LLC'")
+            db.execSQL("UPDATE banking_transaction SET purpose = 'PERSONAL'")
+            assertRejected(db, "UPDATE bank_account SET account_use = 'SHARED'")
+            assertRejected(db, "UPDATE banking_transaction SET purpose = 'WORK'")
+        }
+    }
+
     private fun assertRejected(db: SupportSQLiteDatabase, sql: String) {
         try {
             db.execSQL(sql)
@@ -186,7 +220,7 @@ class VaultMigrationTest {
     }
 
     companion object {
-        const val LATEST = 9
+        const val LATEST = 10
 
         val SEED_TABLES = listOf(
             "fhir_resource_type", "credit_bureau", "credit_score_model", "credit_account_type",

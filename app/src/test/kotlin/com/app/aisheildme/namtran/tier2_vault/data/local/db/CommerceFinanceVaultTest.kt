@@ -11,10 +11,6 @@ import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.IndividualUser
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.OrganizationType
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.PurchaseLineItemEntity
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.PurchaseOrderEntity
-import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.QboCompanyEntity
-import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.QboTransactionEntity
-import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.QboTransactionLineEntity
-import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.QboTransactionType
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.RetailReturnEntity
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.VaultSchemaExtras
 import kotlinx.coroutines.test.runTest
@@ -26,7 +22,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Purchase / Retail / Banking / QBO / Credit Karma: integrity, seeds and queries. */
+/** Purchase / Retail / Banking / Credit Karma: integrity, seeds and queries. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class CommerceFinanceVaultTest {
@@ -104,17 +100,6 @@ class CommerceFinanceVaultTest {
         assertConstraintFails("banking_transaction.transaction_type") {
             db.sql.execSQL("INSERT INTO banking_transaction(bank_account_id, transaction_date, transaction_type, description, amount) VALUES ($acct, 'd', 'GIFT', 'x', 1)")
         }
-    }
-
-    @Test
-    fun qboLinesCascadeAndLineNumbersAreUnique() = runTest {
-        val company = finance.insertQboCompany(QboCompanyEntity(user_id = userId, realm_id = "123", company_name = "Ada LLC"))
-        val txn = finance.insertQboTransaction(QboTransactionEntity(qbo_company_id = company, qbo_external_id = "INV-1", transaction_type = QboTransactionType.INVOICE, transaction_date = "2026-01-01", total_amount = 50.0))
-        finance.insertQboLine(QboTransactionLineEntity(qbo_transaction_id = txn, line_number = 1, amount = 50.0))
-        assertConstraintFails("UNIQUE") { finance.insertQboLine(QboTransactionLineEntity(qbo_transaction_id = txn, line_number = 1, amount = 1.0)) }
-
-        db.coreDao().deleteUser(userId) // user -> qbo_company -> qbo_transaction -> lines
-        assertEquals(0L, db.sql.scalar("SELECT COUNT(*) FROM qbo_transaction_line"))
     }
 
     @Test
