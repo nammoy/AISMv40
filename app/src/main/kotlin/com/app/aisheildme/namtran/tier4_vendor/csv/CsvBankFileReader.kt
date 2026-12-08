@@ -6,6 +6,7 @@ import com.app.aisheildme.namtran.tier2_vault.bankimport.ImportedBankAccount
 import com.app.aisheildme.namtran.tier2_vault.bankimport.ImportedBankTransaction
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankAccountType
 import com.app.aisheildme.namtran.tier4_vendor.ofx.BankFileException
+import com.app.aisheildme.namtran.tier4_vendor.xlsx.XlsxReader
 import kotlinx.serialization.Serializable
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
@@ -262,16 +263,21 @@ class CsvBankFileReader {
      * Reads the rows and guesses the layout. With [requireGuess] (the default) a file whose columns the
      * rules can't find is refused; without it, the file is returned with no guess so on-device AI can try.
      */
-    fun open(bytes: ByteArray, fileName: String = "the file", requireGuess: Boolean = true): CsvBankFile {
-        if (bytes.size >= 2 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()) {
-            throw BankFileException("\"$fileName\" is an Excel file. Download it from your bank as CSV, or save it as CSV first.")
-        }
+    fun open(bytes: ByteArray, fileName: String = "the file", requireGuess: Boolean = true): CsvBankFile =
+        open(rows(bytes, fileName), fileName, requireGuess)
+
+    /** The file's rows: a CSV's, or the first worksheet's of an Excel (.xlsx) file. */
+    fun rows(bytes: ByteArray, fileName: String = "the file"): List<List<String>> {
+        if (XlsxReader.isXlsx(bytes)) return XlsxReader().rows(bytes, fileName)
         val text = decode(bytes)
         if (text.contains("<OFX", ignoreCase = true)) {
             throw BankFileException("\"$fileName\" is an OFX file, not a CSV.")
         }
-        val rows = parse(text)
-        if (rows.size < 2) throw BankFileException("\"$fileName\" doesn't look like a bank's CSV download: it has fewer than 2 rows.")
+        return parse(text)
+    }
+
+    fun open(rows: List<List<String>>, fileName: String, requireGuess: Boolean = true): CsvBankFile {
+        if (rows.size < 2) throw BankFileException("\"$fileName\" doesn't look like a bank's download: it has fewer than 2 rows.")
         val headerRow = findHeader(rows)
         val guess = (if (headerRow >= 0) guessFromHeader(rows, headerRow) else null) ?: guessFromValues(rows, headerRow)
         if (guess == null && requireGuess) throw BankFileException(noColumnsMessage(fileName))

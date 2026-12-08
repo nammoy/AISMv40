@@ -510,6 +510,23 @@ interface FinanceDao {
     @Query("SELECT * FROM qbo_transaction WHERE qbo_company_id = :companyId ORDER BY transaction_date DESC")
     suspend fun qboTransactions(companyId: Long): List<QboTransactionEntity>
 
+    // ---- QuickBooks file import (2.1c) ----
+    @Query("SELECT * FROM qbo_company WHERE user_id = :userId ORDER BY company_name")
+    suspend fun qboCompanies(userId: Long): List<QboCompanyEntity>
+    @Query("SELECT * FROM qbo_company WHERE realm_id = :realmId")
+    suspend fun qboCompanyByRealm(realmId: String): QboCompanyEntity?
+    @Query("SELECT * FROM qbo_account WHERE qbo_company_id = :companyId")
+    suspend fun qboAccounts(companyId: Long): List<QboAccountEntity>
+    @Update suspend fun updateQboAccount(a: QboAccountEntity)
+    @Query("SELECT * FROM qbo_vendor WHERE qbo_company_id = :companyId")
+    suspend fun qboVendors(companyId: Long): List<QboVendorEntity>
+    @Update suspend fun updateQboVendor(v: QboVendorEntity)
+    @Query("SELECT * FROM qbo_customer WHERE qbo_company_id = :companyId")
+    suspend fun qboCustomers(companyId: Long): List<QboCustomerEntity>
+    @Update suspend fun updateQboCustomer(c: QboCustomerEntity)
+    @Query("SELECT qbo_external_id FROM qbo_transaction WHERE qbo_company_id = :companyId")
+    suspend fun qboTransactionIds(companyId: Long): List<String>
+
     @Insert suspend fun insertCreditProfile(p: CreditKarmaProfileEntity): Long
     @Query("SELECT credit_bureau_id FROM credit_bureau WHERE bureau_name = :name")
     suspend fun bureauId(name: CreditBureauName): Long?

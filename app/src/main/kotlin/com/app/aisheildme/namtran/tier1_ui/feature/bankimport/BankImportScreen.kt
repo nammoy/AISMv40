@@ -68,7 +68,8 @@ fun BankImportScreen(
         picker.launch(
             arrayOf(
                 "application/x-ofx", "application/vnd.intu.qfx", "application/x-qfx", "text/csv", "text/comma-separated-values",
-                "application/csv", "application/octet-stream", "text/plain", "*/*",
+                "application/csv", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "application/octet-stream", "text/plain", "*/*",
             ),
         )
     }
@@ -92,6 +93,13 @@ fun BankImportScreen(
                                 else -> "Continue"
                             },
                         )
+                    }
+                }
+            }
+            (step as? Step.QboReview)?.let { r ->
+                Box(Modifier.fillMaxWidth().background(AppColors.LightBackground).navigationBarsPadding().padding(16.dp)) {
+                    Button(onClick = viewModel::saveQbo, enabled = r.companyName.isNotBlank() && r.preview != null, modifier = Modifier.fillMaxWidth()) {
+                        Text(qboSaveLabel(r))
                     }
                 }
             }
@@ -134,6 +142,8 @@ fun BankImportScreen(
                     onChangeColumns = viewModel::backToColumns,
                 )
                 is Step.Done -> Done(s, onAskAgent = onAskAgent, onAnother = viewModel::startOver, onClose = onBack)
+                is Step.QboReview -> QboReview(s, onCompanyName = viewModel::onCompanyNameChange)
+                is Step.QboDone -> QboDone(s, onAnother = viewModel::startOver, onClose = onBack)
                 is Step.Problem -> Problem(s.message, onChoose = { viewModel.startOver(); choose() })
             }
         }
@@ -155,6 +165,10 @@ private fun ChooseFile(onChoose: () -> Unit) {
         }
         PrivacyNote("You never give the app your bank password. The file is read on this phone, nothing is uploaded, and only the last 4 digits of account numbers are kept.")
         Text("Works with files from most banks and brokerages: checking, savings, credit cards and investment accounts (cash and total value).", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+        Text(
+            "QuickBooks Online: in Reports, run Transaction Detail by Account (or Transaction List by Date), Account List, or the Vendor / Customer Contact List, then Export to Excel and pick that file here.",
+            style = MaterialTheme.typography.bodySmall, color = Color.Gray,
+        )
         Spacer(Modifier.height(8.dp))
         Button(onClick = onChoose, modifier = Modifier.fillMaxWidth()) { Text("Choose file") }
     }
