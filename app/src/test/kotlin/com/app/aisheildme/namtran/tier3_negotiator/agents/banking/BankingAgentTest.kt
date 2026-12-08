@@ -7,6 +7,7 @@ import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.AiRequestDomai
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankAccountEntity
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankAccountType
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankAccountUse
+import com.app.aisheildme.namtran.tier2_vault.bankimport.BankTransactionRules
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankTransactionType
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankingTransactionEntity
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.IndividualUserEntity
@@ -128,6 +129,19 @@ class BankingAgentTest {
                 "• FitLife Gym (sample): \$40.00",
             text,
         )
+    }
+
+    @Test fun a_card_autopay_saved_as_a_plain_debit_is_not_spending() = runTest {
+        withSamples()
+        // As an older import saved Chase checking paying its own card: typed DEBIT, not PAYMENT.
+        db.openHelper.writableDatabase.execSQL(
+            "UPDATE banking_transaction SET description = 'CHASE CREDIT CRD AUTOPAY PPD ID: 4760039224', merchant_name = NULL, " +
+                "transaction_type = 'DEBIT' WHERE merchant_name LIKE 'Luigi%' OR description LIKE 'Luigi%'",
+        )
+        assertTrue(ask(Banking.SPENDING_SUMMARY).text.startsWith("You spent \$2,061.00 in the last 30 days across 14 charges."))
+        assertEquals(BankTransactionType.PAYMENT, BankTransactionRules.type(null, "CHASE CREDIT CRD AUTOPAY PPD ID: 4760039224", -1200.0))
+        assertEquals(BankTransactionType.PAYMENT, BankTransactionRules.type("DEBIT", "CHASE CREDIT CRD EPAY", -300.0))
+        assertEquals(BankTransactionType.DEBIT, BankTransactionRules.type("DEBIT", "CHASE BANK ATM WITHDRAWAL", -60.0))
     }
 
     @Test fun spending_follows_the_time_range_slot() = runTest {

@@ -15,7 +15,7 @@ object BankTransactionRules {
     fun type(bankType: String?, description: String, amount: Double): BankTransactionType {
         val d = description.lowercase()
         if (TRANSFER_WORDS.any { it in d }) return BankTransactionType.TRANSFER
-        if (CARD_PAYMENT_WORDS.any { it in d }) return BankTransactionType.PAYMENT
+        if (isCardPayment(description)) return BankTransactionType.PAYMENT
         return when (bankType?.trim()?.uppercase()?.replace(' ', '_')) {
             "INT", "DIV", "INTEREST", "DIVIDEND" -> BankTransactionType.INTEREST
             "FEE", "SRVCHG", "FEE_TRANSACTION" -> BankTransactionType.FEE
@@ -53,5 +53,14 @@ object BankTransactionRules {
     private val CARD_PAYMENT_WORDS = listOf(
         "payment to chase card", "credit card payment", "card payment", "crcardpmt", "epayment",
         "payment thank you", "payment - thank you", "payment, thank you", "payment received", "autopay payment",
+        // Chase checking pays its own card as "CHASE CREDIT CRD AUTOPAY" / "CHASE CREDIT CRD EPAY".
+        "credit crd", "crd autopay", "card autopay", "crd epay", "card epay",
     )
+
+    /**
+     * Paying off a credit card, seen from either side: money moved between the user's own accounts,
+     * not spending (the purchases are counted on the card). Also used when reading rows saved before
+     * a wording was known, so they need no re-import.
+     */
+    fun isCardPayment(description: String): Boolean = description.lowercase().let { d -> CARD_PAYMENT_WORDS.any { it in d } }
 }

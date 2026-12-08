@@ -1,5 +1,6 @@
 package com.app.aisheildme.namtran.tier3_negotiator.agents.banking
 
+import com.app.aisheildme.namtran.tier2_vault.bankimport.BankTransactionRules
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankAccountRow
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankAccountType
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankAccountUse
@@ -237,7 +238,9 @@ private val TimeRange.toDate: String get() = end.toLocalDate().toString()
 
 /** Money spent: out of an account, not moved between the user's own accounts or paying off a card. */
 private fun isSpending(t: BankTransactionRow): Boolean =
-    t.amount < 0 && t.transaction_type != BankTransactionType.TRANSFER && t.transaction_type != BankTransactionType.PAYMENT
+    t.amount < 0 && t.transaction_type != BankTransactionType.TRANSFER && t.transaction_type != BankTransactionType.PAYMENT &&
+        // Rows saved before their card-payment wording was known are still typed DEBIT.
+        !BankTransactionRules.isCardPayment(t.description)
 
 private fun merchant(t: BankTransactionRow): String = t.merchant_name?.takeIf { it.isNotBlank() } ?: t.description
 
