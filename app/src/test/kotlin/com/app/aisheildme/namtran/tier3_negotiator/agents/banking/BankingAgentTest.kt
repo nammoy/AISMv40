@@ -235,6 +235,26 @@ class BankingAgentTest {
         assertTrue(ask(Banking.SPENDING_SUMMARY).text.endsWith("(Business spending of \$58.40 isn't included; ask about business spending to see it.)"))
     }
 
+    @Test fun marking_a_transaction_can_carry_to_its_payee_and_wins_over_the_account() = runTest {
+        withSamples()
+        val dao = db.commerceDao()
+        val grocery = dao.bankTransactions(userId, "2000-01-01", "2100-01-01").filter { it.payee.startsWith("Green Basket") }
+        assertEquals(4, grocery.size)
+        val payee = grocery.first().payee
+        assertEquals(4, dao.payeeCount(userId, payee))
+
+        assertEquals(1, dao.setTransactionPurpose(userId, grocery.first().banking_transaction_id, payee, samePayee = false, purpose = BankAccountUse.BUSINESS))
+        assertEquals(4, dao.setTransactionPurpose(userId, grocery.first().banking_transaction_id, payee, samePayee = true, purpose = BankAccountUse.BUSINESS))
+        assertTrue(ask(Banking.SPENDING_SUMMARY, mapOf("purpose" to "business")).text.startsWith("Business spending was \$324.84 in the last 30 days across 4 charges."))
+
+        // Back to personal on a business account: the user's choice wins over the account's label.
+        markCardAsBusiness()
+        dao.setTransactionPurpose(userId, grocery.first().banking_transaction_id, payee, samePayee = true, purpose = BankAccountUse.PERSONAL)
+        assertFalse(ask(Banking.SPENDING_SUMMARY, mapOf("purpose" to "business")).text.contains("Green Basket"))
+        // Someone else's ids are never touched.
+        assertEquals(0, dao.setTransactionPurpose(userId + 1, grocery.first().banking_transaction_id, payee, samePayee = true, purpose = BankAccountUse.BUSINESS))
+    }
+
     @Test fun the_rules_read_whose_money_from_the_question() {
         val rules = TestSchema.ruleRouter()
         assertEquals("business", rules.classify("How much did my business spend last month?").slots["purpose"])

@@ -242,7 +242,7 @@ private fun isSpending(t: BankTransactionRow): Boolean =
         // Rows saved before their card-payment wording was known are still typed DEBIT.
         !BankTransactionRules.isCardPayment(t.description)
 
-private fun merchant(t: BankTransactionRow): String = t.merchant_name?.takeIf { it.isNotBlank() } ?: t.description
+private fun merchant(t: BankTransactionRow): String = t.payee
 
 private fun typeName(type: BankAccountType): String = type.name.lowercase().replace('_', ' ')
 

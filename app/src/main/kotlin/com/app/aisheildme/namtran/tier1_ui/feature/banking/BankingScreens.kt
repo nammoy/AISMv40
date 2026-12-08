@@ -2,6 +2,7 @@ package com.app.aisheildme.namtran.tier1_ui.feature.banking
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -125,6 +127,8 @@ fun BankAccountScreen(
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { viewModel.onRemoveFileChosen(it) }
 
     RemovalDialog(removal, onConfirm = viewModel::confirmRemoval, onDismiss = viewModel::dismissRemoval)
+    val purposeEdit by viewModel.purposeEdit.collectAsStateWithLifecycle()
+    purposeEdit?.let { PurposeDialog(it, onSet = viewModel::setPurpose, onDismiss = viewModel::dismissPurpose) }
     // Gone from the vault: back to the accounts list.
     LaunchedEffect(deleted) { if (deleted) onBack() }
     if (confirmDelete) {
@@ -186,8 +190,18 @@ fun BankAccountScreen(
                             )
                         }
                     }
+                    if (s.items.isNotEmpty()) {
+                        item {
+                            Text(
+                                "Tap a transaction to mark it personal or business.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = AppColors.TextHint,
+                                modifier = Modifier.padding(bottom = 4.dp),
+                            )
+                        }
+                    }
                     items(s.items, key = { it.banking_transaction_id }) { t ->
-                        TransactionLine(t)
+                        TransactionLine(t, onClick = { viewModel.onTransactionTapped(t) })
                         HorizontalDivider(color = AppColors.LightBackground)
                     }
                 }
@@ -279,10 +293,52 @@ private fun RemovalDialog(state: FileRemoval, onConfirm: () -> Unit, onDismiss: 
     }
 }
 
+/**
+ * Personal or business for one transaction, and optionally every other one from the same payee
+ * (e.g. all "Online Payment … To HL" rows). The user's choice wins over the account's label and the file's.
+ */
 @Composable
-private fun TransactionLine(t: BankTransactionRow) {
+private fun PurposeDialog(edit: PurposeEdit, onSet: (BankAccountUse, Boolean) -> Unit, onDismiss: () -> Unit) {
+    val t = edit.transaction
+    val business = t.purpose == BankAccountUse.BUSINESS
+    var samePayee by remember(edit) { mutableStateOf(edit.others > 0) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (business) "Make this personal?" else "Make this business?", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("${t.payee}\n${t.transaction_date} · ${money(t.amount, signed = true)} · now ${if (business) "business" else "personal"}")
+                Text(
+                    if (business) "Personal transactions are counted in your spending; business ones only when you ask about business spending."
+                    else "Business transactions are left out of your personal spending.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AppColors.TextHint,
+                )
+                if (edit.others > 0) {
+                    Row(
+                        Modifier.fillMaxWidth().clickable { samePayee = !samePayee },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(checked = samePayee, onCheckedChange = { samePayee = it })
+                        Text("Also the ${if (edit.others == 1) "other transaction" else "${edit.others} other transactions"} from this payee")
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSet(if (business) BankAccountUse.PERSONAL else BankAccountUse.BUSINESS, samePayee) }) {
+                Text(if (business) "Make personal" else "Make business", color = AppColors.BrandBlue)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = AppColors.TextHint) } },
+        containerColor = AppColors.LightSurface,
+    )
+}
+
+@Composable
+private fun TransactionLine(t: BankTransactionRow, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 10.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {

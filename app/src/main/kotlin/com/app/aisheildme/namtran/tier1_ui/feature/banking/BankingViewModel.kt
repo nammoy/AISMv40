@@ -66,6 +66,9 @@ sealed interface FileRemoval {
     data class Message(val title: String, val text: String) : FileRemoval
 }
 
+/** A tapped transaction to mark personal or business; [others] more of the user's share its payee. */
+data class PurposeEdit(val transaction: BankTransactionRow, val others: Int)
+
 /** One account's latest transactions. */
 @HiltViewModel
 class BankAccountViewModel @Inject constructor(
@@ -131,9 +134,39 @@ class BankAccountViewModel @Inject constructor(
                 val userId = users.currentUserId() ?: return@launch
                 val name = if (use == BankAccountUse.BUSINESS) businessName?.trim()?.take(80)?.ifEmpty { null } else null
                 commerce.setAccountUse(userId, route.accountId, use, name)
-                _account.value = commerce.bankAccounts(userId).firstOrNull { it.bank_account_id == route.accountId }
+                reload() // the transactions' "· business" tags follow the account's label
             }
         }
+    }
+
+    /** The transaction being marked personal or business, with how many others share its payee. */
+    private val _purposeEdit = MutableStateFlow<PurposeEdit?>(null)
+    val purposeEdit: StateFlow<PurposeEdit?> = _purposeEdit.asStateFlow()
+
+    fun onTransactionTapped(t: BankTransactionRow) {
+        viewModelScope.launch {
+            runCatching {
+                val userId = users.currentUserId() ?: return@launch
+                _purposeEdit.value = PurposeEdit(t, others = commerce.payeeCount(userId, t.payee) - 1)
+            }
+        }
+    }
+
+    /** Marks the tapped transaction [use], and with [samePayee] every other one from its payee. */
+    fun setPurpose(use: BankAccountUse, samePayee: Boolean) {
+        val edit = _purposeEdit.value ?: return
+        _purposeEdit.value = null
+        viewModelScope.launch {
+            runCatching {
+                val userId = users.currentUserId() ?: return@launch
+                commerce.setTransactionPurpose(userId, edit.transaction.banking_transaction_id, edit.transaction.payee, samePayee, use)
+                reload()
+            }
+        }
+    }
+
+    fun dismissPurpose() {
+        _purposeEdit.value = null
     }
 
     /** The file the user picked to take out of this account; null when the picker was cancelled. */

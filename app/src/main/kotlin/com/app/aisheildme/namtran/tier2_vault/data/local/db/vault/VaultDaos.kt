@@ -386,6 +386,25 @@ interface CommerceDao {
     @Query("UPDATE bank_account SET account_use = :use, business_name = :businessName WHERE bank_account_id = :accountId AND user_id = :userId")
     suspend fun setAccountUse(userId: Long, accountId: Long, use: BankAccountUse, businessName: String?): Int
 
+    /**
+     * Marks one of the user's transactions personal or business, overriding its account's label and
+     * any the file gave. With [samePayee], also every other transaction of the user's with that payee
+     * (merchant name, else the description: how the Banking agent groups charges).
+     */
+    @Query(
+        """UPDATE banking_transaction SET purpose = :purpose
+           WHERE bank_account_id IN (SELECT bank_account_id FROM bank_account WHERE user_id = :userId)
+             AND (banking_transaction_id = :transactionId OR (:samePayee AND $PAYEE = :payee))""",
+    )
+    suspend fun setTransactionPurpose(userId: Long, transactionId: Long, payee: String, samePayee: Boolean, purpose: BankAccountUse): Int
+
+    /** How many of the user's transactions have this payee (see [setTransactionPurpose]). */
+    @Query(
+        """SELECT COUNT(*) FROM banking_transaction
+           WHERE bank_account_id IN (SELECT bank_account_id FROM bank_account WHERE user_id = :userId) AND $PAYEE = :payee""",
+    )
+    suspend fun payeeCount(userId: Long, payee: String): Int
+
     // ---- Delete an account (BankFileImporter.deleteAccount) ----
 
     @Query("SELECT COUNT(*) FROM banking_transaction WHERE bank_account_id = :accountId")
@@ -532,6 +551,9 @@ data class BankAccountRow(
     val business_name: String? = null,
 )
 
+/** A banking_transaction's payee in SQL: as [BankTransactionRow.payee]. */
+private const val PAYEE = "(CASE WHEN TRIM(COALESCE(merchant_name, '')) = '' THEN description ELSE merchant_name END)"
+
 /** One transaction for answers. [amount] is signed: money out is negative. */
 data class BankTransactionRow(
     val banking_transaction_id: Long,
@@ -550,7 +572,10 @@ data class BankTransactionRow(
     val purpose: BankAccountUse = BankAccountUse.PERSONAL,
     /** The account's business name, for a business account. */
     val business_name: String? = null,
-)
+) {
+    /** Who was paid: the merchant name, else the bank's description. The Banking agent groups charges by it. */
+    val payee: String get() = merchant_name?.takeIf { it.isNotBlank() } ?: description
+}
 
 // =========================================================
 // CREDIT KARMA
