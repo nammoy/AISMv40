@@ -153,6 +153,24 @@ data class BankAccountEntity(
     val business_name: String? = null,
 )
 
+/**
+ * The user's own rule for every transaction from [payee] (merchant name, else the bank's description):
+ * personal or business, and whether it counts as spending. Saved when the user marks a transaction and
+ * all from its payee, or on the Review payees screen; new imports from that payee follow it over
+ * whatever the file says (a QuickBooks export marks every row Business). Null: no choice made; v11.
+ */
+@Entity(
+    tableName = "payee_rule",
+    primaryKeys = ["user_id", "payee"],
+    foreignKeys = [ForeignKey(IndividualUserEntity::class, ["user_id"], ["user_id"], onDelete = CASCADE)],
+)
+data class PayeeRuleEntity(
+    val user_id: Long,
+    val payee: String,
+    val purpose: BankAccountUse? = null,
+    val counts_as_spending: Boolean? = null,
+)
+
 @Entity(
     tableName = "banking_transaction",
     foreignKeys = [
@@ -183,6 +201,11 @@ data class BankingTransactionEntity(
      * null means it follows its account's [BankAccountEntity.account_use]; v10.
      */
     val purpose: BankAccountUse? = null,
+    /**
+     * The user's say on whether this money out is spending (false: a transfer, loan or card payment).
+     * Null: the vault's own rules decide (its type and description); v11.
+     */
+    val counts_as_spending: Boolean? = null,
 )
 
 // 8. QuickBooks Online: its tables were removed in v10. QuickBooks only feeds bank accounts, so its

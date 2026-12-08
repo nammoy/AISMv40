@@ -8,6 +8,7 @@ import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankTransactio
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankingTransactionEntity
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.ImportTargetRow
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.OrganizationType
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.PayeeRuleEntity
 import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -81,6 +82,24 @@ class BankFileImporter @Inject constructor(
         }.sortedWith(compareBy({ it.key.accountKey }, { it.incoming.date }))
     }
 
+    /**
+     * The user's say on a transaction: personal or business spending, or not spending at all (a
+     * transfer, loan or card payment). With [samePayee], every other one from [payee] too, and the
+     * choice is remembered so later imports from that payee follow it.
+     */
+    suspend fun classify(userId: Long, transactionId: Long, payee: String, samePayee: Boolean, choice: SpendingChoice): Int =
+        db.withTransaction {
+            val commerce = db.commerceDao()
+            val counts = choice != SpendingChoice.NOT_SPENDING
+            val changed = commerce.setTransactionSpending(userId, transactionId, payee, samePayee, counts)
+            choice.purpose?.let { commerce.setTransactionPurpose(userId, transactionId, payee, samePayee, it) }
+            if (samePayee && changed > 0) {
+                val old = commerce.payeeRule(userId, payee) ?: PayeeRuleEntity(userId, payee)
+                commerce.savePayeeRule(old.copy(purpose = choice.purpose ?: old.purpose, counts_as_spending = counts))
+            }
+            changed
+        }
+
     /** The user's open accounts a CSV file can be added to. */
     suspend fun importTargets(userId: Long): List<ImportTargetRow> = db.commerceDao().importTargets(userId)
 
@@ -105,6 +124,10 @@ class BankFileImporter @Inject constructor(
         val bankName = institution.trim().ifEmpty { draft.institution ?: UNKNOWN_BANK }
         val bankId = db.coreDao().organizationId(bankName, OrganizationType.BANK)
         var result = Result()
+        // The user's own payee choices win over what the file says.
+        val payeeRules = commerce.payeeRules(userId).associateBy { it.payee }
+        fun ImportedBankTransaction.rule() = payeeRules[merchant?.takeIf { it.isNotBlank() } ?: description]
+        fun ImportedBankTransaction.chosenPurpose() = rule()?.purpose ?: purpose
 
         for (account in draft.accounts) {
             if (account.key !in keep) continue
@@ -125,7 +148,7 @@ class BankFileImporter @Inject constructor(
             for (t in account.transactions) {
                 if (t.externalId in known) {
                     val filled = if (t.externalId == BALANCE_ADJUSTMENT) 0 else {
-                        val details = commerce.fillTransactionDetails(accountId, t.externalId, t.date, t.postedDate, t.category, t.bankType, t.purpose)
+                        val details = commerce.fillTransactionDetails(accountId, t.externalId, t.date, t.postedDate, t.category, t.bankType, t.chosenPurpose())
                         val text = commerce.refreshMadeUpDescription(accountId, t.externalId, t.description, t.merchant, "$MADE_UP_CSV_ID%")
                         if (details + text > 0) 1 else 0
                     }
@@ -136,7 +159,7 @@ class BankFileImporter @Inject constructor(
                 if (key in skip) {
                     var filled = 0
                     sameAs[key]?.let { existingId ->
-                        filled = commerce.fillTransactionDetailsById(existingId, accountId, t.date, t.postedDate, t.category, t.bankType, t.purpose)
+                        filled = commerce.fillTransactionDetailsById(existingId, accountId, t.date, t.postedDate, t.category, t.bankType, t.chosenPurpose())
                         if (t.externalId.startsWith(MADE_UP_CSV_ID) &&
                             commerce.adoptMadeUpId(existingId, accountId, t.externalId, "$MADE_UP_CSV_ID%") > 0
                         ) {
@@ -155,7 +178,7 @@ class BankFileImporter @Inject constructor(
                         description = t.description, amount = t.amount, currency_code = account.currency,
                         merchant_name = t.merchant, external_transaction_id = t.externalId,
                         posted_date = t.postedDate, bank_category = t.category, bank_type = t.bankType,
-                        purpose = t.purpose,
+                        purpose = t.chosenPurpose(), counts_as_spending = t.rule()?.counts_as_spending,
                     ),
                 )
                 addedSum += t.amount
@@ -279,4 +302,11 @@ class BankFileImporter @Inject constructor(
         private const val UNKNOWN_BANK = "My bank"
         private const val FAR_FUTURE = "9999-12-31"
     }
+}
+
+/** What the user says a transaction (or payee) is: [purpose] is null for money that isn't spending. */
+enum class SpendingChoice(val purpose: BankAccountUse?) {
+    PERSONAL(BankAccountUse.PERSONAL),
+    BUSINESS(BankAccountUse.BUSINESS),
+    NOT_SPENDING(null),
 }

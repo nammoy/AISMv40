@@ -8,6 +8,7 @@ import androidx.navigation.toRoute
 import com.app.aisheildme.namtran.tier1_ui.feature.bankimport.BankFileIds
 import com.app.aisheildme.namtran.tier1_ui.navigation.BankAccountRoute
 import com.app.aisheildme.namtran.tier2_vault.bankimport.BankFileImporter
+import com.app.aisheildme.namtran.tier2_vault.bankimport.SpendingChoice
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankAccountRow
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankAccountUse
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankTransactionRow
@@ -152,14 +153,14 @@ class BankAccountViewModel @Inject constructor(
         }
     }
 
-    /** Marks the tapped transaction [use], and with [samePayee] every other one from its payee. */
-    fun setPurpose(use: BankAccountUse, samePayee: Boolean) {
+    /** Marks the tapped transaction [choice], and with [samePayee] every other one from its payee. */
+    fun classify(choice: SpendingChoice, samePayee: Boolean) {
         val edit = _purposeEdit.value ?: return
         _purposeEdit.value = null
         viewModelScope.launch {
             runCatching {
                 val userId = users.currentUserId() ?: return@launch
-                commerce.setTransactionPurpose(userId, edit.transaction.banking_transaction_id, edit.transaction.payee, samePayee, use)
+                importer.classify(userId, edit.transaction.banking_transaction_id, edit.transaction.payee, samePayee, choice)
                 reload()
             }
         }

@@ -7,6 +7,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
+import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
 // =========================================================
@@ -314,7 +315,7 @@ interface CommerceDao {
     @Query(
         """SELECT t.banking_transaction_id, t.bank_account_id, a.account_name, a.account_type,
                   t.transaction_date, t.transaction_type, t.description, t.amount, t.merchant_name, t.posted_date, t.bank_category, t.bank_type,
-                  COALESCE(t.purpose, a.account_use) AS purpose, a.business_name
+                  COALESCE(t.purpose, a.account_use) AS purpose, a.business_name, t.counts_as_spending
            FROM banking_transaction t
            JOIN bank_account a ON a.bank_account_id = t.bank_account_id
            WHERE a.user_id = :userId AND t.transaction_date >= :from AND t.transaction_date < :to
@@ -326,7 +327,7 @@ interface CommerceDao {
     @Query(
         """SELECT t.banking_transaction_id, t.bank_account_id, a.account_name, a.account_type,
                   t.transaction_date, t.transaction_type, t.description, t.amount, t.merchant_name, t.posted_date, t.bank_category, t.bank_type,
-                  COALESCE(t.purpose, a.account_use) AS purpose, a.business_name
+                  COALESCE(t.purpose, a.account_use) AS purpose, a.business_name, t.counts_as_spending
            FROM banking_transaction t
            JOIN bank_account a ON a.bank_account_id = t.bank_account_id
            WHERE a.user_id = :userId AND t.bank_account_id = :accountId
@@ -398,12 +399,30 @@ interface CommerceDao {
     )
     suspend fun setTransactionPurpose(userId: Long, transactionId: Long, payee: String, samePayee: Boolean, purpose: BankAccountUse): Int
 
+    /** The user's say on whether a transaction (and with [samePayee], all from its payee) is spending. */
+    @Query(
+        """UPDATE banking_transaction SET counts_as_spending = :counts
+           WHERE bank_account_id IN (SELECT bank_account_id FROM bank_account WHERE user_id = :userId)
+             AND (banking_transaction_id = :transactionId OR (:samePayee AND $PAYEE = :payee))""",
+    )
+    suspend fun setTransactionSpending(userId: Long, transactionId: Long, payee: String, samePayee: Boolean, counts: Boolean?): Int
+
+    @Query("SELECT * FROM payee_rule WHERE user_id = :userId AND payee = :payee")
+    suspend fun payeeRule(userId: Long, payee: String): PayeeRuleEntity?
+
     /** How many of the user's transactions have this payee (see [setTransactionPurpose]). */
     @Query(
         """SELECT COUNT(*) FROM banking_transaction
            WHERE bank_account_id IN (SELECT bank_account_id FROM bank_account WHERE user_id = :userId) AND $PAYEE = :payee""",
     )
     suspend fun payeeCount(userId: Long, payee: String): Int
+
+    /** Remembers the user's choice for a payee, for transactions imported later. */
+    @Upsert
+    suspend fun savePayeeRule(rule: PayeeRuleEntity)
+
+    @Query("SELECT * FROM payee_rule WHERE user_id = :userId")
+    suspend fun payeeRules(userId: Long): List<PayeeRuleEntity>
 
     // ---- Delete an account (BankFileImporter.deleteAccount) ----
 
@@ -572,6 +591,8 @@ data class BankTransactionRow(
     val purpose: BankAccountUse = BankAccountUse.PERSONAL,
     /** The account's business name, for a business account. */
     val business_name: String? = null,
+    /** The user's say on whether it is spending; null: the vault's rules decide. */
+    val counts_as_spending: Boolean? = null,
 ) {
     /** Who was paid: the merchant name, else the bank's description. The Banking agent groups charges by it. */
     val payee: String get() = merchant_name?.takeIf { it.isNotBlank() } ?: description

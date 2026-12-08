@@ -237,10 +237,7 @@ private val TimeRange.fromDate: String get() = start.toLocalDate().toString()
 private val TimeRange.toDate: String get() = end.toLocalDate().toString()
 
 /** Money spent: out of an account, not moved between the user's own accounts or paying off a card. */
-private fun isSpending(t: BankTransactionRow): Boolean =
-    t.amount < 0 && t.transaction_type != BankTransactionType.TRANSFER && t.transaction_type != BankTransactionType.PAYMENT &&
-        // Rows saved before their card-payment wording was known are still typed DEBIT.
-        !BankTransactionRules.isCardPayment(t.description)
+private fun isSpending(t: BankTransactionRow): Boolean = BankTransactionRules.isSpending(t)
 
 private fun merchant(t: BankTransactionRow): String = t.payee
 

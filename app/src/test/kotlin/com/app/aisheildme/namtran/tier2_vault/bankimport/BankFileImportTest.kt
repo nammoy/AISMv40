@@ -6,6 +6,7 @@ import com.app.aisheildme.namtran.tier2_vault.data.local.db.newVaultDb
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.AiDecision
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankAccountType
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankAccountUse
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankTransactionRow
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankTransactionType
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.IndividualUserEntity
 import com.app.aisheildme.namtran.tier2_vault.gateway.RoomBankingVault
@@ -492,6 +493,66 @@ class BankFileImportTest {
         assertEquals("The 4 rows that say Business or Personal", 4, result.detailsAdded)
         val id = db.commerceDao().bankAccounts(userId).single().bank_account_id
         assertEquals(BankAccountUse.BUSINESS, rowsIn(id).single { it.description == "Corner Bistro" }.purpose)
+    }
+
+    @Test fun a_payee_the_user_marked_keeps_their_choice_in_later_imports() = runTest {
+        val f = csv("demo-quickbooks-bank.csv")
+        val draft = f.toDraft(f.guess, CsvAccount(BankAccountType.CREDIT_CARD, "1234"))
+        import(draft, bankName = "Demo Bank")
+        val importer = BankFileImporter(db)
+        val firstId = db.commerceDao().bankAccounts(userId).single().bank_account_id
+        val bistro = rowsIn(firstId).single { it.description == "Corner Bistro" }
+        assertEquals("The file says Business", BankAccountUse.BUSINESS, bistro.purpose)
+
+        // Only this one: nothing remembered.
+        importer.classify(userId, bistro.banking_transaction_id, bistro.payee, samePayee = false, choice = SpendingChoice.PERSONAL)
+        assertTrue(db.commerceDao().payeeRules(userId).isEmpty())
+        // All from this payee: remembered, and a later import of the same rows follows it, not the file.
+        assertEquals(1, importer.classify(userId, bistro.banking_transaction_id, bistro.payee, samePayee = true, choice = SpendingChoice.PERSONAL))
+        importer.deleteAccount(userId, firstId)
+        import(draft, bankName = "Demo Bank")
+        val again = rowsIn(db.commerceDao().bankAccounts(userId).single().bank_account_id)
+        assertEquals(BankAccountUse.PERSONAL, again.single { it.description == "Corner Bistro" }.purpose)
+        assertEquals("Other payees still follow the file", BankAccountUse.PERSONAL, again.single { it.description == "Stream Plus" }.purpose)
+    }
+
+    @Test fun a_payee_marked_not_spending_is_left_out_now_and_after_import_and_can_be_put_back() = runTest {
+        val f = csv("demo-quickbooks-bank.csv")
+        val draft = f.toDraft(f.guess, CsvAccount(BankAccountType.CREDIT_CARD, "1234"))
+        import(draft, bankName = "Demo Bank")
+        val importer = BankFileImporter(db)
+        val accountId = db.commerceDao().bankAccounts(userId).single().bank_account_id
+        val bistro = rowsIn(accountId).single { it.description == "Corner Bistro" }
+        assertTrue(BankTransactionRules.isSpending(bistro))
+
+        importer.classify(userId, bistro.banking_transaction_id, bistro.payee, samePayee = true, choice = SpendingChoice.NOT_SPENDING)
+        assertFalse(BankTransactionRules.isSpending(rowsIn(accountId).single { it.description == "Corner Bistro" }))
+        val rule = db.commerceDao().payeeRules(userId).single()
+        assertEquals("Not spending: no purpose to remember", false to null, rule.counts_as_spending to rule.purpose)
+
+        importer.deleteAccount(userId, accountId)
+        import(draft, bankName = "Demo Bank")
+        val newId = db.commerceDao().bankAccounts(userId).single().bank_account_id
+        val again = rowsIn(newId).single { it.description == "Corner Bistro" }
+        assertFalse("The rule follows it into a new import", BankTransactionRules.isSpending(again))
+
+        // The user's say also overrides the vault's own rules the other way.
+        importer.classify(userId, again.banking_transaction_id, again.payee, samePayee = true, choice = SpendingChoice.BUSINESS)
+        val back = rowsIn(newId).single { it.description == "Corner Bistro" }
+        assertTrue(BankTransactionRules.isSpending(back))
+        assertEquals(BankAccountUse.BUSINESS, back.purpose)
+        assertEquals(true, db.commerceDao().payeeRules(userId).single().counts_as_spending)
+    }
+
+    @Test fun spending_the_user_confirmed_counts_even_when_the_wording_looks_like_a_card_payment() {
+        val row = BankTransactionRow(
+            banking_transaction_id = 1, bank_account_id = 1, account_name = null, account_type = BankAccountType.CHECKING,
+            transaction_date = "2026-11-02", transaction_type = BankTransactionType.DEBIT,
+            description = "CHASE CREDIT CRD AUTOPAY", amount = -100.0, merchant_name = null,
+        )
+        assertFalse(BankTransactionRules.isSpending(row))
+        assertTrue(BankTransactionRules.isSpending(row.copy(counts_as_spending = true)))
+        assertFalse(BankTransactionRules.isSpending(row.copy(description = "Grocer", counts_as_spending = false)))
     }
 
     // ---- Undoing a file imported into the wrong account ----

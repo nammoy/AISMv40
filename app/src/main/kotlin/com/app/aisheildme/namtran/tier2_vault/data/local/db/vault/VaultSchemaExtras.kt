@@ -53,6 +53,7 @@ object VaultSchemaExtras {
         check<BankAccountUse>("bank_account", "account_use"),
         check<BankTransactionType>("banking_transaction", "transaction_type"),
         check<BankAccountUse>("banking_transaction", "purpose"),
+        check<BankAccountUse>("payee_rule", "purpose"),
         check<FhirLinkType>("fhir_resource_link", "link_type"),
         // Credit Karma
         check<CreditProfileStatus>("credit_karma_profile", "profile_status"),

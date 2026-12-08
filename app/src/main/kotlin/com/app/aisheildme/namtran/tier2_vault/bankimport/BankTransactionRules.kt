@@ -1,5 +1,6 @@
 package com.app.aisheildme.namtran.tier2_vault.bankimport
 
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankTransactionRow
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankTransactionType
 import java.security.MessageDigest
 
@@ -63,4 +64,12 @@ object BankTransactionRules {
      * a wording was known, so they need no re-import.
      */
     fun isCardPayment(description: String): Boolean = description.lowercase().let { d -> CARD_PAYMENT_WORDS.any { it in d } }
+    /**
+     * Money out that counts as spending. The user's own say comes first (a transaction or payee they
+     * marked); otherwise transfers, card payments and the balance-before-import row are left out.
+     */
+    fun isSpending(t: BankTransactionRow): Boolean =
+        t.amount < 0 && t.description != BankFileImporter.ADJUSTMENT_DESCRIPTION &&
+            (t.counts_as_spending ?: (t.transaction_type != BankTransactionType.TRANSFER &&
+                t.transaction_type != BankTransactionType.PAYMENT && !isCardPayment(t.description)))
 }

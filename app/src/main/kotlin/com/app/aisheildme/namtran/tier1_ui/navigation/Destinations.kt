@@ -86,6 +86,10 @@ data object BankingRoute : Destination
 @Serializable
 data class BankAccountRoute(val accountId: Long, val title: String) : Destination
 
+/** Banking → money out grouped by payee, to mark personal, business or not spending before asking. */
+@Serializable
+data object BankPayeeReviewRoute : Destination
+
 @Serializable
 data object InsuranceRoute : Destination
 

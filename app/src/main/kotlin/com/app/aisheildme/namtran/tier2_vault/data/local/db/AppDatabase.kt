@@ -13,6 +13,7 @@ import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.LocalAccountEn
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.AllergyEntity
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankAccountEntity
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankingTransactionEntity
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.PayeeRuleEntity
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.ClinicalDao
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.CommerceDao
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.ConsentRuleEntity
@@ -93,7 +94,7 @@ import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.VendorConnecti
  * File name is kept as "checkin_history.db" so existing installs upgrade in place.
  */
 @Database(
-    version = 10,
+    version = 11,
     exportSchema = true,
     entities = [
         CheckInSummaryEntity::class,
@@ -129,6 +130,7 @@ import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.VendorConnecti
         RetailReturnEntity::class,
         BankAccountEntity::class,
         BankingTransactionEntity::class,
+        PayeeRuleEntity::class,
         CreditKarmaProfileEntity::class,
         CreditBureauEntity::class,
         CreditScoreModelEntity::class,
@@ -170,6 +172,7 @@ import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.VendorConnecti
         AutoMigration(from = 7, to = 8, spec = AppDatabase.VaultExtrasSpec::class),
         AutoMigration(from = 8, to = 9, spec = AppDatabase.VaultExtrasSpec::class),
         AutoMigration(from = 9, to = 10, spec = AppDatabase.DropQuickBooksSpec::class),
+        AutoMigration(from = 10, to = 11, spec = AppDatabase.VaultExtrasSpec::class),
     ],
 )
 abstract class AppDatabase : RoomDatabase() {
