@@ -90,6 +90,10 @@ data class BankAccountRoute(val accountId: Long, val title: String) : Destinatio
 @Serializable
 data object BankPayeeReviewRoute : Destination
 
+/** Banking → the credit scores the user typed in. */
+@Serializable
+data object CreditScoresRoute : Destination
+
 @Serializable
 data object InsuranceRoute : Destination
 

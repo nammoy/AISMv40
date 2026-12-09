@@ -1,6 +1,7 @@
 package com.app.aisheildme.namtran.tier2_vault.data.local.db.vault
 
 import androidx.room.Dao
+import com.app.aisheildme.namtran.tier2_vault.credit.CreditScoreModels
 import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
@@ -624,6 +625,65 @@ interface FinanceDao {
            ORDER BY score_date DESC LIMIT 1""",
     )
     suspend fun latestScore(profileId: Long): CreditScoreHistoryEntity?
+
+    // ---- Scores the user types in (CreditScores, 2.1e): kept under their own "self" profile. ----
+
+    @Query("SELECT credit_karma_profile_id FROM credit_karma_profile WHERE user_id = :userId AND external_member_id = :memberId LIMIT 1")
+    suspend fun profileId(userId: Long, memberId: String): Long?
+
+    @Query(
+        """SELECT credit_score_model_id FROM credit_score_model
+           WHERE model_name = :name AND ((:version IS NULL AND model_version IS NULL) OR model_version = :version) LIMIT 1""",
+    )
+    suspend fun scoreModelId(name: String, version: String?): Long?
+
+    @Insert suspend fun insertScoreModel(m: CreditScoreModelEntity): Long
+
+    @Query(
+        """SELECT credit_score_history_id FROM credit_score_history
+           WHERE credit_karma_profile_id = :profileId AND credit_bureau_id = :bureauId
+             AND credit_score_model_id = :modelId AND score_date = :date""",
+    )
+    suspend fun scoreIdOn(profileId: Long, bureauId: Long, modelId: Long, date: String): Long?
+
+    @Query("UPDATE credit_score_history SET score_value = :value, source_reference = :source WHERE credit_score_history_id = :id")
+    suspend fun updateScore(id: Long, value: Long, source: String?): Int
+
+    /** All of the user's scores, newest first, with bureau and model. */
+    @Query(
+        """SELECT h.credit_score_history_id, h.score_value, h.score_date, h.source_reference,
+                  b.bureau_name, m.model_name, m.model_version, m.score_min, m.score_max
+           FROM credit_score_history h
+           JOIN credit_karma_profile p ON p.credit_karma_profile_id = h.credit_karma_profile_id
+           JOIN credit_bureau b ON b.credit_bureau_id = h.credit_bureau_id
+           JOIN credit_score_model m ON m.credit_score_model_id = h.credit_score_model_id
+           WHERE p.user_id = :userId
+           ORDER BY h.score_date DESC, h.credit_score_history_id DESC""",
+    )
+    suspend fun creditScores(userId: Long): List<CreditScoreRow>
+
+    @Query(
+        """DELETE FROM credit_score_history WHERE credit_score_history_id = :id
+           AND credit_karma_profile_id IN (SELECT credit_karma_profile_id FROM credit_karma_profile WHERE user_id = :userId)""",
+    )
+    suspend fun deleteScore(userId: Long, id: Long): Int
+}
+
+/** One credit score for screens and answers. */
+data class CreditScoreRow(
+    val credit_score_history_id: Long,
+    val score_value: Long,
+    val score_date: String,
+    /** Where the user saw it ("Credit Karma", "Chase Credit Journey"), when they said. */
+    val source_reference: String?,
+    val bureau_name: CreditBureauName,
+    val model_name: String,
+    val model_version: String?,
+    val score_min: Long?,
+    val score_max: Long?,
+) {
+    /** "VantageScore 3.0", "FICO 8", "FICO". */
+    val modelLabel: String get() = CreditScoreModels.label(model_name, model_version)
 }
 
 // =========================================================

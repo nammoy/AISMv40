@@ -56,6 +56,7 @@ fun BankingScreen(
     onOpenAccount: (BankAccountRow) -> Unit,
     onImportFile: () -> Unit,
     onReviewPayees: () -> Unit,
+    onCreditScores: () -> Unit,
     viewModel: BankingViewModel = hiltViewModel(),
 ) {
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
@@ -86,6 +87,13 @@ fun BankingScreen(
                     title = "Review payees",
                     subtitle = "Say what's personal, business or not spending (transfers, loan and card payments) before asking about spending",
                     onClick = onReviewPayees,
+                )
+            }
+            item {
+                SettingsRow(
+                    title = "Credit scores",
+                    subtitle = "Add the score your bank or Credit Karma shows and see how it changes",
+                    onClick = onCreditScores,
                 )
             }
             when (val s = accounts) {
