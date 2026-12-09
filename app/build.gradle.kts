@@ -128,6 +128,8 @@ dependencies {
     implementation(libs.mlkit.genai.prompt)
     implementation(libs.mlkit.document.scanner)
     implementation(libs.mlkit.text.recognition)
+    // Text out of credit report PDFs, on the phone (step 2.1e).
+    implementation(libs.pdfbox.android)
 
 
     testImplementation(libs.junit)

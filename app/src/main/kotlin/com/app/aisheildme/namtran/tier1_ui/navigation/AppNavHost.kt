@@ -26,6 +26,7 @@ import com.app.aisheildme.namtran.tier1_ui.feature.auth.verifyemail.VerifyEmailS
 import com.app.aisheildme.namtran.core.common.DetailHandoff
 import com.app.aisheildme.namtran.tier1_ui.feature.banking.BankAccountScreen
 import com.app.aisheildme.namtran.tier1_ui.feature.banking.BankPayeeReviewScreen
+import com.app.aisheildme.namtran.tier1_ui.feature.banking.CreditReportsScreen
 import com.app.aisheildme.namtran.tier1_ui.feature.banking.CreditScoresScreen
 import com.app.aisheildme.namtran.tier1_ui.feature.banking.BankingScreen
 import com.app.aisheildme.namtran.tier1_ui.feature.bookkeeper.AddInvoiceScreen
@@ -333,6 +334,7 @@ fun AppNavHost(
                 onImportFile = { vaultViewModel.requestUnlock { navController.navigate(BankImportRoute) } },
                 onReviewPayees = { vaultViewModel.requestUnlock { navController.navigate(BankPayeeReviewRoute) } },
                 onCreditScores = { vaultViewModel.requestUnlock { navController.navigate(CreditScoresRoute) } },
+                onCreditReports = { vaultViewModel.requestUnlock { navController.navigate(CreditReportsRoute) } },
             )
             VaultGateDialog(
                 state = vaultState,
@@ -361,6 +363,10 @@ fun AppNavHost(
 
         composable<CreditScoresRoute> {
             CreditScoresScreen(onBack = navController::popBackStack)
+        }
+
+        composable<CreditReportsRoute> {
+            CreditReportsScreen(onBack = navController::popBackStack)
         }
 
         composable<InsuranceRoute> {

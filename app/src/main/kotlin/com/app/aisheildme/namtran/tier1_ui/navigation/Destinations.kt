@@ -94,6 +94,10 @@ data object BankPayeeReviewRoute : Destination
 @Serializable
 data object CreditScoresRoute : Destination
 
+/** Banking → credit report files imported into the vault. */
+@Serializable
+data object CreditReportsRoute : Destination
+
 @Serializable
 data object InsuranceRoute : Destination
 

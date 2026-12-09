@@ -667,7 +667,69 @@ interface FinanceDao {
            AND credit_karma_profile_id IN (SELECT credit_karma_profile_id FROM credit_karma_profile WHERE user_id = :userId)""",
     )
     suspend fun deleteScore(userId: Long, id: Long): Int
+
+    // ---- Credit report files (CreditReports, 2.1e) ----
+
+    @Query(
+        """SELECT credit_report_snapshot_id FROM credit_report_snapshot
+           WHERE credit_karma_profile_id = :profileId AND credit_bureau_id = :bureauId AND report_date = :date""",
+    )
+    suspend fun snapshotIdOn(profileId: Long, bureauId: Long, date: String): Long?
+
+    @Query("DELETE FROM credit_report_snapshot WHERE credit_report_snapshot_id = :id")
+    suspend fun deleteSnapshotById(id: Long): Int
+
+    /** The user's imported reports, newest first, with how many accounts and inquiries each holds. */
+    @Query(
+        """SELECT s.credit_report_snapshot_id, s.report_date, s.report_reference_id, b.bureau_name,
+                  (SELECT COUNT(*) FROM credit_report_account a WHERE a.credit_report_snapshot_id = s.credit_report_snapshot_id) AS accounts,
+                  (SELECT COUNT(*) FROM credit_report_account a WHERE a.credit_report_snapshot_id = s.credit_report_snapshot_id AND a.account_status IN ('OPEN', 'DELINQUENT')) AS open_accounts,
+                  (SELECT COUNT(*) FROM credit_inquiry i WHERE i.credit_report_snapshot_id = s.credit_report_snapshot_id) AS inquiries
+           FROM credit_report_snapshot s
+           JOIN credit_karma_profile p ON p.credit_karma_profile_id = s.credit_karma_profile_id
+           JOIN credit_bureau b ON b.credit_bureau_id = s.credit_bureau_id
+           WHERE p.user_id = :userId
+           ORDER BY s.report_date DESC, s.credit_report_snapshot_id DESC""",
+    )
+    suspend fun creditReports(userId: Long): List<CreditReportRow>
+
+    /** One of the user's reports: its accounts, open first, largest balance first. */
+    @Query(
+        """SELECT a.* FROM credit_report_account a
+           JOIN credit_report_snapshot s ON s.credit_report_snapshot_id = a.credit_report_snapshot_id
+           JOIN credit_karma_profile p ON p.credit_karma_profile_id = s.credit_karma_profile_id
+           WHERE p.user_id = :userId AND s.credit_report_snapshot_id = :snapshotId
+           ORDER BY CASE WHEN a.account_status IN ('OPEN', 'DELINQUENT') THEN 0 ELSE 1 END, COALESCE(a.balance_amount, 0) DESC, a.creditor_name""",
+    )
+    suspend fun reportAccounts(userId: Long, snapshotId: Long): List<CreditReportAccountEntity>
+
+    @Query(
+        """SELECT i.* FROM credit_inquiry i
+           JOIN credit_report_snapshot s ON s.credit_report_snapshot_id = i.credit_report_snapshot_id
+           JOIN credit_karma_profile p ON p.credit_karma_profile_id = s.credit_karma_profile_id
+           WHERE p.user_id = :userId AND s.credit_report_snapshot_id = :snapshotId
+           ORDER BY i.inquiry_date DESC""",
+    )
+    suspend fun reportInquiries(userId: Long, snapshotId: Long): List<CreditInquiryEntity>
+
+    @Query(
+        """DELETE FROM credit_report_snapshot WHERE credit_report_snapshot_id = :snapshotId
+           AND credit_karma_profile_id IN (SELECT credit_karma_profile_id FROM credit_karma_profile WHERE user_id = :userId)""",
+    )
+    suspend fun deleteReport(userId: Long, snapshotId: Long): Int
 }
+
+/** One imported credit report for the Credit reports screen. */
+data class CreditReportRow(
+    val credit_report_snapshot_id: Long,
+    val report_date: String,
+    /** The file it came from. */
+    val report_reference_id: String?,
+    val bureau_name: CreditBureauName,
+    val accounts: Int,
+    val open_accounts: Int,
+    val inquiries: Int,
+)
 
 /** One credit score for screens and answers. */
 data class CreditScoreRow(

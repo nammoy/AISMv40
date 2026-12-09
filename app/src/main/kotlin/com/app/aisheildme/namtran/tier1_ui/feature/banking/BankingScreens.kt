@@ -57,6 +57,7 @@ fun BankingScreen(
     onImportFile: () -> Unit,
     onReviewPayees: () -> Unit,
     onCreditScores: () -> Unit,
+    onCreditReports: () -> Unit,
     viewModel: BankingViewModel = hiltViewModel(),
 ) {
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
@@ -94,6 +95,13 @@ fun BankingScreen(
                     title = "Credit scores",
                     subtitle = "Add the score your bank or Credit Karma shows and see how it changes",
                     onClick = onCreditScores,
+                )
+            }
+            item {
+                SettingsRow(
+                    title = "Credit reports",
+                    subtitle = "Import your Experian, Equifax or TransUnion report (PDF): accounts, balances, limits, inquiries and scores",
+                    onClick = onCreditReports,
                 )
             }
             when (val s = accounts) {

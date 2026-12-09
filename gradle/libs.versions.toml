@@ -31,10 +31,12 @@ coroutines = "1.9.0"
 mockk = "1.13.13"
 turbine = "1.2.0"
 robolectric = "4.16"
+pdfboxAndroid = "2.0.27.0"
 androidxTestCore = "1.6.1"
 androidxTestRunner = "1.6.2"
 
 [libraries]
+pdfbox-android = { group = "com.tom-roush", name = "pdfbox-android", version.ref = "pdfboxAndroid" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 androidx-splashscreen = { group = "androidx.core", name = "core-splashscreen", version.ref = "splashscreen" }
 androidx-lifecycle-runtime-ktx = { group = "androidx.lifecycle", name = "lifecycle-runtime-ktx", version.ref = "lifecycle" }
