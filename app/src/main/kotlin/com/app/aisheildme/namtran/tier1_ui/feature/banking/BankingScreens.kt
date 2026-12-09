@@ -56,6 +56,7 @@ fun BankingScreen(
     onOpenAccount: (BankAccountRow) -> Unit,
     onImportFile: () -> Unit,
     onReviewPayees: () -> Unit,
+    onCardPayments: () -> Unit,
     onCreditScores: () -> Unit,
     onCreditReports: () -> Unit,
     viewModel: BankingViewModel = hiltViewModel(),
@@ -88,6 +89,13 @@ fun BankingScreen(
                     title = "Review payees",
                     subtitle = "Say what's personal, business or not spending (transfers, loan and card payments) before asking about spending",
                     onClick = onReviewPayees,
+                )
+            }
+            item {
+                SettingsRow(
+                    title = "Card payments",
+                    subtitle = "Each payment to a credit card matched with the card, and each statement's purchases against what was paid",
+                    onClick = onCardPayments,
                 )
             }
             item {

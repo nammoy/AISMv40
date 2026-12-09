@@ -27,6 +27,7 @@ import com.app.aisheildme.namtran.core.common.DetailHandoff
 import com.app.aisheildme.namtran.tier1_ui.feature.banking.BankAccountScreen
 import com.app.aisheildme.namtran.tier1_ui.feature.banking.BankPayeeReviewScreen
 import com.app.aisheildme.namtran.tier1_ui.feature.banking.CreditReportsScreen
+import com.app.aisheildme.namtran.tier1_ui.feature.banking.CardPaymentsScreen
 import com.app.aisheildme.namtran.tier1_ui.feature.banking.CreditScoresScreen
 import com.app.aisheildme.namtran.tier1_ui.feature.banking.BankingScreen
 import com.app.aisheildme.namtran.tier1_ui.feature.bookkeeper.AddInvoiceScreen
@@ -333,6 +334,7 @@ fun AppNavHost(
                 },
                 onImportFile = { vaultViewModel.requestUnlock { navController.navigate(BankImportRoute) } },
                 onReviewPayees = { vaultViewModel.requestUnlock { navController.navigate(BankPayeeReviewRoute) } },
+                onCardPayments = { vaultViewModel.requestUnlock { navController.navigate(CardPaymentsRoute) } },
                 onCreditScores = { vaultViewModel.requestUnlock { navController.navigate(CreditScoresRoute) } },
                 onCreditReports = { vaultViewModel.requestUnlock { navController.navigate(CreditReportsRoute) } },
             )
@@ -359,6 +361,10 @@ fun AppNavHost(
 
         composable<BankPayeeReviewRoute> {
             BankPayeeReviewScreen(onBack = navController::popBackStack)
+        }
+
+        composable<CardPaymentsRoute> {
+            CardPaymentsScreen(onBack = navController::popBackStack)
         }
 
         composable<CreditScoresRoute> {

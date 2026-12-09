@@ -303,7 +303,7 @@ interface CommerceDao {
     @Query(
         """SELECT a.bank_account_id, a.account_type, a.account_name, o.organization_name AS institution,
                   a.currency_code, a.closed_date, COALESCE(SUM(t.amount), 0) AS balance,
-                  MAX(t.transaction_date) AS last_activity, a.account_use, a.business_name
+                  MAX(t.transaction_date) AS last_activity, a.account_use, a.business_name, a.statement_closing_day
            FROM bank_account a
            JOIN organization o ON o.organization_id = a.organization_id
            LEFT JOIN banking_transaction t ON t.bank_account_id = a.bank_account_id
@@ -384,6 +384,10 @@ interface CommerceDao {
     /** Marks one of the user's accounts as personal or business (with the business's name, or null). */
     @Query("UPDATE bank_account SET account_use = :use, business_name = :businessName WHERE bank_account_id = :accountId")
     suspend fun setAccountUse(accountId: Long, use: BankAccountUse, businessName: String?): Int
+
+    /** A card's statement closing day (1-31, or null to clear), only on the user's own account. */
+    @Query("UPDATE bank_account SET statement_closing_day = :day WHERE bank_account_id = :accountId AND user_id = :userId")
+    suspend fun setStatementClosingDay(userId: Long, accountId: Long, day: Int?): Int
 
     /** [setAccountUse] from a screen: only when the account is [userId]'s. */
     @Query("UPDATE bank_account SET account_use = :use, business_name = :businessName WHERE bank_account_id = :accountId AND user_id = :userId")
@@ -604,6 +608,8 @@ data class BankAccountRow(
     val last_activity: String?,
     val account_use: BankAccountUse = BankAccountUse.PERSONAL,
     val business_name: String? = null,
+    /** A card's statement closing day (1-31), when the user gave it. */
+    val statement_closing_day: Int? = null,
 )
 
 /** A transaction's id with what its payee is made from ([BankTransactionRules.payeeOf]). */

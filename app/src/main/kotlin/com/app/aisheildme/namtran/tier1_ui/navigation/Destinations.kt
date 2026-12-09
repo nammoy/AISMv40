@@ -90,6 +90,10 @@ data class BankAccountRoute(val accountId: Long, val title: String) : Destinatio
 @Serializable
 data object BankPayeeReviewRoute : Destination
 
+/** Banking → payments to credit cards, matched with each card's side and statements. */
+@Serializable
+data object CardPaymentsRoute : Destination
+
 /** Banking → the credit scores the user typed in. */
 @Serializable
 data object CreditScoresRoute : Destination
