@@ -151,6 +151,8 @@ data class BankAccountEntity(
     @ColumnInfo(defaultValue = "'PERSONAL'") val account_use: BankAccountUse = BankAccountUse.PERSONAL,
     /** The business it belongs to ("Tran Consulting LLC"), for a business account; v10. */
     val business_name: String? = null,
+    /** A credit card's statement closing day of the month (1-31, from its statement), for the card payment check; v12. */
+    val statement_closing_day: Int? = null,
 )
 
 /**
@@ -206,6 +208,11 @@ data class BankingTransactionEntity(
      * Null: the vault's own rules decide (its type and description); v11.
      */
     val counts_as_spending: Boolean? = null,
+    /**
+     * When two imported files both had this transaction (one row kept, see the possible-duplicate
+     * check): the ID the other file gives it. Undoing either file then keeps the row for the other; v12.
+     */
+    val other_file_id: String? = null,
 )
 
 // 8. QuickBooks Online: its tables were removed in v10. QuickBooks only feeds bank accounts, so its

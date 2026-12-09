@@ -65,7 +65,7 @@ class BankFileImporter @Inject constructor(
         return draft.accounts.flatMap { account ->
             val accountIds = commerce.bankAccountIdsByNumber(userId, account.maskedNumber)
             if (accountIds.isEmpty()) return@flatMap emptyList()
-            val known = accountIds.flatMapTo(HashSet()) { commerce.externalTransactionIds(it) }
+            val known = accountIds.flatMapTo(HashSet()) { commerce.externalTransactionIds(it) + commerce.otherFileIds(it) }
             val fresh = account.transactions.filter { it.externalId !in known }
             val dates = fresh.mapNotNull { runCatching { LocalDate.parse(it.date) }.getOrNull() }
             if (dates.isEmpty()) return@flatMap emptyList()
@@ -155,7 +155,7 @@ class BankFileImporter @Inject constructor(
             result = if (existing == null) result.copy(accountsAdded = result.accountsAdded + 1) else result.copy(accountsUpdated = result.accountsUpdated + 1)
 
             val lastBefore = commerce.lastTransactionDate(accountId, BALANCE_ADJUSTMENT)
-            val known = commerce.externalTransactionIds(accountId).toHashSet()
+            val known = (commerce.externalTransactionIds(accountId) + commerce.otherFileIds(accountId)).toHashSet()
             var addedSum = 0.0
             for (t in account.transactions) {
                 if (t.externalId in known) {
@@ -175,8 +175,11 @@ class BankFileImporter @Inject constructor(
                         if (t.externalId.startsWith(MADE_UP_CSV_ID) &&
                             commerce.adoptMadeUpId(existingId, accountId, t.externalId, "$MADE_UP_CSV_ID%") > 0
                         ) {
-                            // Now carrying this row's ID, it also takes this row's description (the ID is made from it).
+                            // Now carrying this row's ID (and remembering its old one), it also takes this row's description (the ID is made from it).
                             if (commerce.refreshMadeUpDescription(accountId, t.externalId, t.description, t.merchant, "$MADE_UP_CSV_ID%") > 0 && filled == 0) filled = 1
+                        } else {
+                            // Keeps its own ID; remembers this file's, so undoing either file keeps the row for the other.
+                            commerce.setOtherFileId(existingId, accountId, t.externalId)
                         }
                         known += t.externalId
                     }
@@ -238,12 +241,14 @@ class BankFileImporter @Inject constructor(
     data class Removal(
         /** Transactions in the file. */
         val inFile: Int,
-        /** Of those, the ones in the account (what is removed). */
+        /** Of those, the ones in the account that only this file has (what is removed). */
         val found: Int,
         /** Their sum (signed, as in the vault). */
         val amount: Double,
         /** True when the account's balance stays as it was (its adjustment row takes [amount]). */
         val balanceKept: Boolean,
+        /** Ones in the account that another imported file also has: they stay, as that file's. */
+        val shared: Int = 0,
     )
 
     /**
@@ -279,11 +284,13 @@ class BankFileImporter @Inject constructor(
      */
     suspend fun removeFileTransactions(userId: Long, accountId: Long, fileIds: Collection<String>): Removal = db.withTransaction {
         val r = removal(userId, accountId, fileIds)
-        if (r.found > 0) {
-            val commerce = db.commerceDao()
-            ids(fileIds).chunked(CHUNK).forEach { commerce.deleteByExternalIds(accountId, it) }
-            if (r.balanceKept) commerce.shiftAdjustment(accountId, BALANCE_ADJUSTMENT, r.amount)
+        val commerce = db.commerceDao()
+        ids(fileIds).chunked(CHUNK).forEach {
+            commerce.deleteUnsharedByExternalIds(accountId, it)
+            commerce.handOverShared(accountId, it)
+            commerce.forgetOtherFileIds(accountId, it)
         }
+        if (r.found > 0 && r.balanceKept) commerce.shiftAdjustment(accountId, BALANCE_ADJUSTMENT, r.amount)
         r
     }
 
@@ -291,12 +298,14 @@ class BankFileImporter @Inject constructor(
         val commerce = db.commerceDao()
         commerce.maskedNumberOf(userId, accountId) ?: throw IllegalArgumentException("That account isn't in your vault.")
         val ids = ids(fileIds)
-        val known = commerce.externalTransactionIds(accountId).toHashSet()
-        val found = ids.count { it in known }
-        val amount = ids.chunked(CHUNK).sumOf { commerce.sumByExternalIds(accountId, it) }
+        val hasAdjustment = BALANCE_ADJUSTMENT in commerce.externalTransactionIds(accountId)
+        val chunks = ids.chunked(CHUNK)
+        val found = chunks.sumOf { commerce.countByExternalIds(accountId, it, shared = false) }
+        val shared = chunks.sumOf { commerce.countByExternalIds(accountId, it, shared = true) }
+        val amount = chunks.sumOf { commerce.sumUnsharedByExternalIds(accountId, it) }
         return Removal(
             inFile = ids.size, found = found, amount = Math.round(amount * 100) / 100.0,
-            balanceKept = found > 0 && BALANCE_ADJUSTMENT in known,
+            balanceKept = found > 0 && hasAdjustment, shared = shared,
         )
     }
 

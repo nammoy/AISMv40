@@ -181,7 +181,15 @@ class BankAccountViewModel @Inject constructor(
                     ?: throw BankFileException("This account isn't in your vault any more.")
                 val (name, ids) = withContext(Dispatchers.IO) { fileIds.read(uri, masked) }
                 val preview = importer.removalPreview(userId, route.accountId, ids)
-                if (preview.found == 0) {
+                if (preview.found == 0 && preview.shared > 0) {
+                    // Everything it had, another imported file has too: nothing goes; the rows become that file's.
+                    importer.removeFileTransactions(userId, route.accountId, ids)
+                    reload()
+                    FileRemoval.Message(
+                        "Nothing to remove",
+                        "All ${preview.shared} of this account's transactions from \"$name\" are also in another file you imported, so they stay.",
+                    )
+                } else if (preview.found == 0) {
                     FileRemoval.Message(
                         "Nothing to remove",
                         "None of the ${preview.inFile} transactions in \"$name\" are in this account.",

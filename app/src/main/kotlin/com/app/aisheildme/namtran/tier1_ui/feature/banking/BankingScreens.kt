@@ -300,7 +300,9 @@ private fun RemovalDialog(state: FileRemoval, onConfirm: () -> Unit, onDismiss: 
         is FileRemoval.Confirm -> {
             val r = state.removal
             val count = "${r.found} transaction${if (r.found == 1) "" else "s"}"
-            val notHere = if (r.found < r.inFile) " ${r.inFile - r.found} of the file's ${r.inFile} aren't in this account." else ""
+            val stay = if (r.shared > 0) " ${r.shared} more are also in another file you imported, so they stay." else ""
+            val missing = r.inFile - r.found - r.shared
+            val notHere = (if (missing > 0) " $missing of the file's ${r.inFile} aren't in this account." else "") + stay
             val balance = if (r.balanceKept) {
                 "The balance stays as it is. If that import changed it, import this account's newest file again to reset it."
             } else {

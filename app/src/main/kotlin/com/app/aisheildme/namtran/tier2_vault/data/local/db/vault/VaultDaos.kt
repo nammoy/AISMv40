@@ -449,11 +449,44 @@ interface CommerceDao {
     @Query("SELECT masked_account_number FROM bank_account WHERE user_id = :userId AND bank_account_id = :accountId")
     suspend fun maskedNumberOf(userId: Long, accountId: Long): String?
 
-    @Query("SELECT COALESCE(SUM(amount), 0) FROM banking_transaction WHERE bank_account_id = :accountId AND external_transaction_id IN (:ids)")
-    suspend fun sumByExternalIds(accountId: Long, ids: List<String>): Double
+    /** Sum of the account's rows from these IDs that no other imported file also has (what an undo removes). */
+    @Query(
+        """SELECT COALESCE(SUM(amount), 0) FROM banking_transaction
+           WHERE bank_account_id = :accountId AND external_transaction_id IN (:ids) AND other_file_id IS NULL""",
+    )
+    suspend fun sumUnsharedByExternalIds(accountId: Long, ids: List<String>): Double
 
-    @Query("DELETE FROM banking_transaction WHERE bank_account_id = :accountId AND external_transaction_id IN (:ids)")
-    suspend fun deleteByExternalIds(accountId: Long, ids: List<String>): Int
+    /** How many of the account's rows from these IDs another imported file also has ([shared]) or not. */
+    @Query(
+        """SELECT COUNT(*) FROM banking_transaction
+           WHERE bank_account_id = :accountId AND external_transaction_id IN (:ids) AND (other_file_id IS NOT NULL) = :shared""",
+    )
+    suspend fun countByExternalIds(accountId: Long, ids: List<String>, shared: Boolean): Int
+
+    @Query("DELETE FROM banking_transaction WHERE bank_account_id = :accountId AND external_transaction_id IN (:ids) AND other_file_id IS NULL")
+    suspend fun deleteUnsharedByExternalIds(accountId: Long, ids: List<String>): Int
+
+    /** Rows another file also has stay, now as that file's: they take its ID. */
+    @Query(
+        """UPDATE banking_transaction SET external_transaction_id = other_file_id, other_file_id = NULL
+           WHERE bank_account_id = :accountId AND external_transaction_id IN (:ids) AND other_file_id IS NOT NULL""",
+    )
+    suspend fun handOverShared(accountId: Long, ids: List<String>): Int
+
+    /** The undone file no longer shares these rows. */
+    @Query("UPDATE banking_transaction SET other_file_id = NULL WHERE bank_account_id = :accountId AND other_file_id IN (:ids)")
+    suspend fun forgetOtherFileIds(accountId: Long, ids: List<String>): Int
+
+    /** The IDs other files give rows already kept (see [BankingTransactionEntity.other_file_id]). */
+    @Query("SELECT other_file_id FROM banking_transaction WHERE bank_account_id = :accountId AND other_file_id IS NOT NULL")
+    suspend fun otherFileIds(accountId: Long): List<String>
+
+    /** A file's row was the same as this vault row, which keeps its own ID: remember the file's too. */
+    @Query(
+        """UPDATE banking_transaction SET other_file_id = :otherId
+           WHERE banking_transaction_id = :transactionId AND bank_account_id = :accountId AND external_transaction_id != :otherId""",
+    )
+    suspend fun setOtherFileId(transactionId: Long, accountId: Long, otherId: String): Int
 
     /** Adds [delta] to the account's balance-adjustment row; 0 when it has none. */
     @Query(
@@ -531,7 +564,7 @@ interface CommerceDao {
 
     /** Gives a vault row the file's made-up ID, only when its own ID was made up the same way ([madeUpPattern], e.g. 'csv:%'), never a bank's ID. */
     @Query(
-        """UPDATE banking_transaction SET external_transaction_id = :newId
+        """UPDATE banking_transaction SET external_transaction_id = :newId, other_file_id = external_transaction_id
            WHERE banking_transaction_id = :transactionId AND bank_account_id = :accountId
              AND external_transaction_id LIKE :madeUpPattern""",
     )

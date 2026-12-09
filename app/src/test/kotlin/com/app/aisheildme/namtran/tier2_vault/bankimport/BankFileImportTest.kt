@@ -594,6 +594,68 @@ class BankFileImportTest {
     private suspend fun rowsIn(accountId: Long) = db.commerceDao().accountTransactions(userId, accountId, limit = 500)
     private fun cardCsvIds() = csv("demo-card.csv").let { f -> f.read(f.guess).transactions.map { it.externalId } }
 
+    // Two downloads of one card in two layouts that overlap on one purchase (Corner Cafe), as a bank's
+    // activity export and an accounting export of the same card. Made-up rows.
+    private val cardActivity = """
+        Transaction Date,Post Date,Description,Category,Type,Amount,Memo
+        11/10/2026,11/11/2026,CORNER CAFE,Food & Drink,Sale,-12.50,
+        11/05/2026,11/06/2026,BOOK NOOK,Shopping,Sale,-30.00,
+    """.trimIndent()
+    private val cardLedger = """
+        Date,Bank description,Spent,Received,From/To,Purpose,Match/Categorize
+        11/10/2026,CORNER CAFE,12.50,,CORNER CAFE,Personal,
+        11/20/2026,GAS STOP,40.00,,GAS STOP,Personal,
+    """.trimIndent()
+
+    private fun cardDraft(text: String, name: String) =
+        CsvBankFileReader().open(text.toByteArray(), name).let { it.toDraft(it.guess, CsvAccount(BankAccountType.CREDIT_CARD, "4242")) }
+
+    /** Imports [first] then [second], leaving the overlap unticked as the review screen does. */
+    private suspend fun bothCardFiles(first: BankImportDraft, second: BankImportDraft): Long {
+        import(first, bankName = "Demo Bank")
+        val dups = BankFileImporter(db).possibleDuplicates(userId, second)
+        assertEquals(1, dups.size)
+        import(second, bankName = "Demo Bank", skip = dups.mapTo(HashSet()) { it.key }, sameAs = dups.associate { it.key to it.existingId })
+        return db.commerceDao().bankAccounts(userId).single().bank_account_id
+    }
+
+    private fun idsOf(draft: BankImportDraft) = draft.accounts.single().transactions.map { it.externalId }
+
+    @Test fun undoing_one_of_two_overlapping_files_keeps_what_the_other_also_has() = runTest {
+        val ledger = cardDraft(cardLedger, "ledger.csv")
+        val activity = cardDraft(cardActivity, "activity.csv")
+        val accountId = bothCardFiles(ledger, activity)
+        assertEquals(setOf("CORNER CAFE", "BOOK NOOK", "GAS STOP"), rowsIn(accountId).map { it.description }.toSet())
+
+        val importer = BankFileImporter(db)
+        val preview = importer.removalPreview(userId, accountId, idsOf(activity))
+        assertEquals("Book Nook only", 1 to 1, preview.found to preview.shared)
+        importer.removeFileTransactions(userId, accountId, idsOf(activity))
+        assertEquals("The shared purchase stays", setOf("CORNER CAFE", "GAS STOP"), rowsIn(accountId).map { it.description }.toSet())
+
+        // It is the ledger file's again: undoing that one now takes it, and importing the activity file again brings Book Nook back only.
+        importer.removeFileTransactions(userId, accountId, idsOf(ledger))
+        assertTrue(rowsIn(accountId).isEmpty())
+    }
+
+    @Test fun undoing_the_first_file_keeps_what_the_second_also_had_and_neither_file_doubles_it() = runTest {
+        val ledger = cardDraft(cardLedger, "ledger.csv")
+        val activity = cardDraft(cardActivity, "activity.csv")
+        val accountId = bothCardFiles(ledger, activity)
+        val importer = BankFileImporter(db)
+
+        importer.removeFileTransactions(userId, accountId, idsOf(ledger))
+        assertEquals("Gas Stop goes; Corner Cafe stays for the activity file", setOf("CORNER CAFE", "BOOK NOOK"), rowsIn(accountId).map { it.description }.toSet())
+
+        // Either file again adds nothing twice.
+        import(activity, bankName = "Demo Bank")
+        assertEquals(2, rowsIn(accountId).size)
+        assertTrue("The shared row is known by both IDs, so no duplicate question", importer.possibleDuplicates(userId, activity).isEmpty())
+        val dups = importer.possibleDuplicates(userId, ledger)
+        import(ledger, bankName = "Demo Bank", skip = dups.mapTo(HashSet()) { it.key }, sameAs = dups.associate { it.key to it.existingId })
+        assertEquals(3, rowsIn(accountId).size)
+    }
+
     @Test fun a_card_csv_imported_into_checking_by_mistake_is_taken_out_and_the_balance_kept() = runTest {
         import(bank)
         val checking = BankFileImporter(db).importTargets(userId).single { it.account_type == BankAccountType.CHECKING }

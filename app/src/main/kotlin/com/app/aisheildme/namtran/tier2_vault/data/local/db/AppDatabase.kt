@@ -94,7 +94,7 @@ import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.VendorConnecti
  * File name is kept as "checkin_history.db" so existing installs upgrade in place.
  */
 @Database(
-    version = 11,
+    version = 12,
     exportSchema = true,
     entities = [
         CheckInSummaryEntity::class,
@@ -173,6 +173,7 @@ import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.VendorConnecti
         AutoMigration(from = 8, to = 9, spec = AppDatabase.VaultExtrasSpec::class),
         AutoMigration(from = 9, to = 10, spec = AppDatabase.DropQuickBooksSpec::class),
         AutoMigration(from = 10, to = 11, spec = AppDatabase.VaultExtrasSpec::class),
+        AutoMigration(from = 11, to = 12, spec = AppDatabase.VaultExtrasSpec::class),
     ],
 )
 abstract class AppDatabase : RoomDatabase() {
