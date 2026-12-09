@@ -230,7 +230,7 @@ fun CreditReportsScreen(
                     if (s.items.isEmpty()) {
                         item { EmptyState(text = "No credit reports yet.") }
                     } else {
-                        items(s.items, key = { it.credit_report_snapshot_id }) { r ->
+                        items(s.items, key = { "report-${it.credit_report_snapshot_id}" }) { r ->
                             RecordRow(
                                 title = "${bureauLabel(r.bureau_name)} report",
                                 subtitle = "${r.report_date} · ${r.open_accounts} open of ${r.accounts} accounts · ${r.inquiries} inquir${if (r.inquiries == 1) "y" else "ies"}",
@@ -326,7 +326,7 @@ private fun ReportDetailList(d: ReportDetail, modifier: Modifier, onDelete: () -
                 modifier = Modifier.padding(bottom = 8.dp),
             )
         }
-        items(d.accounts, key = { it.credit_report_account_id }) { a ->
+        items(d.accounts, key = { "account-${it.credit_report_account_id}" }) { a ->
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).padding(end = 12.dp)) {
                     Text(a.creditor_name, style = MaterialTheme.typography.bodyMedium, color = AppColors.BrandText)
@@ -346,7 +346,7 @@ private fun ReportDetailList(d: ReportDetail, modifier: Modifier, onDelete: () -
         }
         item { Text("Inquiries", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)) }
         if (d.inquiries.isEmpty()) item { Text("None", style = MaterialTheme.typography.bodySmall, color = AppColors.TextHint) }
-        items(d.inquiries, key = { it.credit_inquiry_id }) { i ->
+        items(d.inquiries, key = { "inquiry-${it.credit_inquiry_id}" }) { i ->
             Text("${i.inquiry_date} · ${i.requester_name} · ${i.inquiry_type.name.lowercase()}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 4.dp))
         }
         item {
