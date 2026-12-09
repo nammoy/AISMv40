@@ -91,14 +91,26 @@ class BankFileImporter @Inject constructor(
         db.withTransaction {
             val commerce = db.commerceDao()
             val counts = choice != SpendingChoice.NOT_SPENDING
-            val changed = commerce.setTransactionSpending(userId, transactionId, payee, samePayee, counts)
-            choice.purpose?.let { commerce.setTransactionPurpose(userId, transactionId, payee, samePayee, it) }
+            val ids = (listOf(transactionId) + if (samePayee) payeeTransactionIds(userId, payee) else emptyList()).distinct()
+            var changed = 0
+            ids.chunked(CHUNK).forEach { part ->
+                changed += commerce.setTransactionSpending(userId, part, counts)
+                choice.purpose?.let { commerce.setTransactionPurpose(userId, part, it) }
+            }
             if (samePayee && changed > 0) {
-                val old = commerce.payeeRule(userId, payee) ?: PayeeRuleEntity(userId, payee)
+                val old = commerce.payeeRules(userId).firstOrNull { BankTransactionRules.payeeOf(null, it.payee) == payee } ?: PayeeRuleEntity(userId, payee)
+                if (old.payee != payee) commerce.deletePayeeRule(userId, old.payee) // saved before reference numbers were dropped
                 commerce.savePayeeRule(old.copy(purpose = choice.purpose ?: old.purpose, counts_as_spending = counts))
             }
             changed
         }
+
+    /** The user's transactions whose payee ([BankTransactionRules.payeeOf]) is [payee]. */
+    suspend fun payeeTransactionIds(userId: Long, payee: String): List<Long> =
+        db.commerceDao().payeeSources(userId).filter { it.payee == payee }.map { it.banking_transaction_id }
+
+    /** How many of the user's transactions have this payee. */
+    suspend fun payeeCount(userId: Long, payee: String): Int = payeeTransactionIds(userId, payee).size
 
     /** The user's open accounts a CSV file can be added to. */
     suspend fun importTargets(userId: Long): List<ImportTargetRow> = db.commerceDao().importTargets(userId)
@@ -125,8 +137,8 @@ class BankFileImporter @Inject constructor(
         val bankId = db.coreDao().organizationId(bankName, OrganizationType.BANK)
         var result = Result()
         // The user's own payee choices win over what the file says.
-        val payeeRules = commerce.payeeRules(userId).associateBy { it.payee }
-        fun ImportedBankTransaction.rule() = payeeRules[merchant?.takeIf { it.isNotBlank() } ?: description]
+        val payeeRules = commerce.payeeRules(userId).associateBy { BankTransactionRules.payeeOf(null, it.payee) }
+        fun ImportedBankTransaction.rule() = payeeRules[BankTransactionRules.payeeOf(merchant, description)]
         fun ImportedBankTransaction.chosenPurpose() = rule()?.purpose ?: purpose
 
         for (account in draft.accounts) {

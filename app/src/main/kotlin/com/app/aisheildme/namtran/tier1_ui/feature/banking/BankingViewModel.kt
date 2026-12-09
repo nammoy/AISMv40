@@ -148,7 +148,7 @@ class BankAccountViewModel @Inject constructor(
         viewModelScope.launch {
             runCatching {
                 val userId = users.currentUserId() ?: return@launch
-                _purposeEdit.value = PurposeEdit(t, others = commerce.payeeCount(userId, t.payee) - 1)
+                _purposeEdit.value = PurposeEdit(t, others = importer.payeeCount(userId, t.payee) - 1)
             }
         }
     }

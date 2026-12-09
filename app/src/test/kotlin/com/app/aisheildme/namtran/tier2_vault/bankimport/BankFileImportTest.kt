@@ -544,6 +544,39 @@ class BankFileImportTest {
         assertEquals(true, db.commerceDao().payeeRules(userId).single().counts_as_spending)
     }
 
+    @Test fun a_payee_is_the_same_without_the_reference_number_each_payment_carries() {
+        val p = BankTransactionRules::payeeOf
+        assertEquals("Online Payment To HL", p(null, "Online Payment 31579910608 To HL"))
+        assertEquals(p(null, "Online Payment 31579910608 To HL"), p(null, "Online Payment 32011458822 To HL"))
+        assertEquals("Spaces collapse", "JPMORGAN CHASE CHASE ACH", p(null, "JPMORGAN CHASE   CHASE ACH"))
+        assertEquals("Short numbers are part of a name", "7-ELEVEN 3921", p(null, "7-ELEVEN 3921"))
+        assertEquals("Account endings stay", "Online Transfer from CHK ...5170", p(null, "Online Transfer from CHK ...5170"))
+        assertEquals("The merchant name wins", "Green Basket", p("Green Basket", "POS 123456789 GREEN BASKET #12"))
+        assertEquals("Nothing but a number: kept", "12345678", p(null, "12345678"))
+    }
+
+    @Test fun marking_one_online_payment_marks_the_next_months_too() = runTest {
+        val f = csv("demo-quickbooks-bank.csv")
+        import(f.toDraft(f.guess, CsvAccount(BankAccountType.CHECKING, "8888")), bankName = "Demo Bank")
+        val accountId = db.commerceDao().bankAccounts(userId).single().bank_account_id
+        val dao = db.commerceDao()
+        listOf("2026-10-12" to "Online Payment 31579910608 To HL", "2026-11-12" to "Online Payment 32011458822 To HL").forEach { (date, text) ->
+            dao.insertBankTransaction(
+                com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankingTransactionEntity(
+                    bank_account_id = accountId, transaction_date = date, transaction_type = BankTransactionType.DEBIT,
+                    description = text, amount = -4000.0, currency_code = "USD",
+                ),
+            )
+        }
+        val importer = BankFileImporter(db)
+        val first = rowsIn(accountId).first { it.description.startsWith("Online Payment") }
+        assertEquals("Online Payment To HL", first.payee)
+        assertEquals(2, importer.payeeCount(userId, first.payee))
+        assertEquals(2, importer.classify(userId, first.banking_transaction_id, first.payee, samePayee = true, choice = SpendingChoice.NOT_SPENDING))
+        assertTrue(rowsIn(accountId).filter { it.description.startsWith("Online Payment") }.none { BankTransactionRules.isSpending(it) })
+        assertEquals("Online Payment To HL", dao.payeeRules(userId).single().payee)
+    }
+
     @Test fun spending_the_user_confirmed_counts_even_when_the_wording_looks_like_a_card_payment() {
         val row = BankTransactionRow(
             banking_transaction_id = 1, bank_account_id = 1, account_name = null, account_type = BankAccountType.CHECKING,

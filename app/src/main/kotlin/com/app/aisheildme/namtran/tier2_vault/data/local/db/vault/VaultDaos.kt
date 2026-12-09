@@ -1,6 +1,7 @@
 package com.app.aisheildme.namtran.tier2_vault.data.local.db.vault
 
 import androidx.room.Dao
+import com.app.aisheildme.namtran.tier2_vault.bankimport.BankTransactionRules
 import com.app.aisheildme.namtran.tier2_vault.credit.CreditScoreModels
 import androidx.room.Delete
 import androidx.room.Insert
@@ -389,34 +390,32 @@ interface CommerceDao {
     suspend fun setAccountUse(userId: Long, accountId: Long, use: BankAccountUse, businessName: String?): Int
 
     /**
-     * Marks one of the user's transactions personal or business, overriding its account's label and
-     * any the file gave. With [samePayee], also every other transaction of the user's with that payee
-     * (merchant name, else the description: how the Banking agent groups charges).
+     * Marks some of the user's transactions personal or business, overriding their account's label and
+     * any the file gave (only the user's own are changed). The payee grouping is done in Kotlin
+     * ([BankTransactionRules.payeeOf]), since SQL can't drop reference numbers.
      */
     @Query(
         """UPDATE banking_transaction SET purpose = :purpose
            WHERE bank_account_id IN (SELECT bank_account_id FROM bank_account WHERE user_id = :userId)
-             AND (banking_transaction_id = :transactionId OR (:samePayee AND $PAYEE = :payee))""",
+             AND banking_transaction_id IN (:transactionIds)""",
     )
-    suspend fun setTransactionPurpose(userId: Long, transactionId: Long, payee: String, samePayee: Boolean, purpose: BankAccountUse): Int
+    suspend fun setTransactionPurpose(userId: Long, transactionIds: List<Long>, purpose: BankAccountUse): Int
 
-    /** The user's say on whether a transaction (and with [samePayee], all from its payee) is spending. */
+    /** The user's say on whether some of their transactions are spending. */
     @Query(
         """UPDATE banking_transaction SET counts_as_spending = :counts
            WHERE bank_account_id IN (SELECT bank_account_id FROM bank_account WHERE user_id = :userId)
-             AND (banking_transaction_id = :transactionId OR (:samePayee AND $PAYEE = :payee))""",
+             AND banking_transaction_id IN (:transactionIds)""",
     )
-    suspend fun setTransactionSpending(userId: Long, transactionId: Long, payee: String, samePayee: Boolean, counts: Boolean?): Int
+    suspend fun setTransactionSpending(userId: Long, transactionIds: List<Long>, counts: Boolean?): Int
 
-    @Query("SELECT * FROM payee_rule WHERE user_id = :userId AND payee = :payee")
-    suspend fun payeeRule(userId: Long, payee: String): PayeeRuleEntity?
 
-    /** How many of the user's transactions have this payee (see [setTransactionPurpose]). */
+    /** Every one of the user's transactions with what its payee is made from. */
     @Query(
-        """SELECT COUNT(*) FROM banking_transaction
-           WHERE bank_account_id IN (SELECT bank_account_id FROM bank_account WHERE user_id = :userId) AND $PAYEE = :payee""",
+        """SELECT banking_transaction_id, merchant_name, description FROM banking_transaction
+           WHERE bank_account_id IN (SELECT bank_account_id FROM bank_account WHERE user_id = :userId)""",
     )
-    suspend fun payeeCount(userId: Long, payee: String): Int
+    suspend fun payeeSources(userId: Long): List<PayeeSource>
 
     /** Remembers the user's choice for a payee, for transactions imported later. */
     @Upsert
@@ -424,6 +423,9 @@ interface CommerceDao {
 
     @Query("SELECT * FROM payee_rule WHERE user_id = :userId")
     suspend fun payeeRules(userId: Long): List<PayeeRuleEntity>
+
+    @Query("DELETE FROM payee_rule WHERE user_id = :userId AND payee = :payee")
+    suspend fun deletePayeeRule(userId: Long, payee: String): Int
 
     // ---- Delete an account (BankFileImporter.deleteAccount) ----
 
@@ -571,8 +573,10 @@ data class BankAccountRow(
     val business_name: String? = null,
 )
 
-/** A banking_transaction's payee in SQL: as [BankTransactionRow.payee]. */
-private const val PAYEE = "(CASE WHEN TRIM(COALESCE(merchant_name, '')) = '' THEN description ELSE merchant_name END)"
+/** A transaction's id with what its payee is made from ([BankTransactionRules.payeeOf]). */
+data class PayeeSource(val banking_transaction_id: Long, val merchant_name: String?, val description: String) {
+    val payee: String get() = BankTransactionRules.payeeOf(merchant_name, description)
+}
 
 /** One transaction for answers. [amount] is signed: money out is negative. */
 data class BankTransactionRow(
@@ -595,8 +599,8 @@ data class BankTransactionRow(
     /** The user's say on whether it is spending; null: the vault's rules decide. */
     val counts_as_spending: Boolean? = null,
 ) {
-    /** Who was paid: the merchant name, else the bank's description. The Banking agent groups charges by it. */
-    val payee: String get() = merchant_name?.takeIf { it.isNotBlank() } ?: description
+    /** Who was paid (merchant name, else description, without long reference numbers). The Banking agent groups charges by it. */
+    val payee: String get() = BankTransactionRules.payeeOf(merchant_name, description)
 }
 
 // =========================================================

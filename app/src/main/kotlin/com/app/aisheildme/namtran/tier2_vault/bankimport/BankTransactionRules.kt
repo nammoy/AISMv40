@@ -32,6 +32,19 @@ object BankTransactionRules {
     /** Collapses runs of white space. */
     fun clean(s: String): String = s.replace(Regex("\\s+"), " ").trim()
 
+    /**
+     * Who was paid, for grouping: the merchant name, else the bank's description, without the long
+     * reference numbers banks put in each one ("Online Payment 31579910608 To HL" and the next month's
+     * "Online Payment 32011458822 To HL" are one payee). Short numbers stay: they are often part of
+     * a name ("7-ELEVEN 3921", "ATT").
+     */
+    fun payeeOf(merchant: String?, description: String): String {
+        val base = merchant?.takeIf { it.isNotBlank() } ?: description
+        return clean(base.replace(REFERENCE_NUMBER, " ")).ifEmpty { clean(base) }
+    }
+
+    private val REFERENCE_NUMBER = Regex("""(?<![\w.])\d{6,}(?![\w])""")
+
     /** A short stable hash, for transaction IDs made from a transaction's contents. */
     fun hash(s: String): String =
         MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).take(12).joinToString("") { "%02x".format(it) }
@@ -56,6 +69,8 @@ object BankTransactionRules {
         "payment thank you", "payment - thank you", "payment, thank you", "payment received", "autopay payment",
         // Chase checking pays its own card as "CHASE CREDIT CRD AUTOPAY" / "CHASE CREDIT CRD EPAY".
         "credit crd", "crd autopay", "card autopay", "crd epay", "card epay",
+        // The card's side of an autopay ("AUTOMATIC PAYMENT - THANK"), and store cards ("AMZ_STORECRD_PMT").
+        "automatic payment - thank", "storecrd_pmt",
     )
 
     /**

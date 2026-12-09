@@ -169,7 +169,7 @@ class BankingAgentTest {
         withSamples()
         val lines = ask(Banking.EXPLAIN_CHARGE).text.lines()
         assertEquals("Your 15 charges in the last 30 days, newest first (the latest 10):", lines[0])
-        assertEquals("• Nov 30: SQ *BLUEWAVE 8885550134, \$29.99 on Cash Back Card", lines[1])
+        assertEquals("• Nov 30: SQ *BLUEWAVE, \$29.99 on Cash Back Card", lines[1])
         assertTrue(lines.contains("• Nov 28: ATM fee, \$3.00 (fee) on Everyday Checking"))
         assertEquals(12, lines.size)
         assertEquals("If you don't recognize one, ask me to dispute it.", lines.last())
@@ -223,7 +223,7 @@ class BankingAgentTest {
         assertTrue(businessOnly, businessOnly.startsWith("You have 1 open business account:"))
 
         val charges = ask(Banking.EXPLAIN_CHARGE).text.lines()
-        assertEquals("• Nov 30: SQ *BLUEWAVE 8885550134, \$29.99 on Cash Back Card · business", charges[1])
+        assertEquals("• Nov 30: SQ *BLUEWAVE, \$29.99 on Cash Back Card · business", charges[1])
         assertTrue(charges.any { it.contains("on Everyday Checking") && !it.contains("business") })
     }
 
@@ -241,18 +241,20 @@ class BankingAgentTest {
         val grocery = dao.bankTransactions(userId, "2000-01-01", "2100-01-01").filter { it.payee.startsWith("Green Basket") }
         assertEquals(4, grocery.size)
         val payee = grocery.first().payee
-        assertEquals(4, dao.payeeCount(userId, payee))
+        val importer = com.app.aisheildme.namtran.tier2_vault.bankimport.BankFileImporter(db)
+        assertEquals(4, importer.payeeCount(userId, payee))
+        val all = importer.payeeTransactionIds(userId, payee)
 
-        assertEquals(1, dao.setTransactionPurpose(userId, grocery.first().banking_transaction_id, payee, samePayee = false, purpose = BankAccountUse.BUSINESS))
-        assertEquals(4, dao.setTransactionPurpose(userId, grocery.first().banking_transaction_id, payee, samePayee = true, purpose = BankAccountUse.BUSINESS))
+        assertEquals(1, dao.setTransactionPurpose(userId, listOf(grocery.first().banking_transaction_id), BankAccountUse.BUSINESS))
+        assertEquals(4, dao.setTransactionPurpose(userId, all, BankAccountUse.BUSINESS))
         assertTrue(ask(Banking.SPENDING_SUMMARY, mapOf("purpose" to "business")).text.startsWith("Business spending was \$324.84 in the last 30 days across 4 charges."))
 
         // Back to personal on a business account: the user's choice wins over the account's label.
         markCardAsBusiness()
-        dao.setTransactionPurpose(userId, grocery.first().banking_transaction_id, payee, samePayee = true, purpose = BankAccountUse.PERSONAL)
+        dao.setTransactionPurpose(userId, all, BankAccountUse.PERSONAL)
         assertFalse(ask(Banking.SPENDING_SUMMARY, mapOf("purpose" to "business")).text.contains("Green Basket"))
         // Someone else's ids are never touched.
-        assertEquals(0, dao.setTransactionPurpose(userId + 1, grocery.first().banking_transaction_id, payee, samePayee = true, purpose = BankAccountUse.BUSINESS))
+        assertEquals(0, dao.setTransactionPurpose(userId + 1, all, BankAccountUse.BUSINESS))
     }
 
     @Test fun the_rules_read_whose_money_from_the_question() {
