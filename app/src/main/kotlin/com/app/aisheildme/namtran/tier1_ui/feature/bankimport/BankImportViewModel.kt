@@ -132,6 +132,7 @@ class BankImportViewModel @Inject constructor(
         viewModelScope.launch {
             _step.value = try {
                 val (name, bytes) = withContext(Dispatchers.IO) { readBytes(uri) }
+                refusePdf(name, bytes)
                 if (isOfx(bytes)) {
                     val draft = withContext(Dispatchers.Default) { OfxFileReader().read(bytes, name) }
                     review(name, draft, draft.institution.orEmpty())

@@ -32,6 +32,16 @@ internal fun readPickedFile(context: Context, uri: Uri): Pair<String, ByteArray>
 internal fun isOfx(bytes: ByteArray): Boolean =
     String(bytes, 0, minOf(bytes.size, 4096), Charsets.ISO_8859_1).contains("<OFX", ignoreCase = true)
 
+/** A PDF is not a bank file; a credit report PDF goes to Banking > Credit reports. */
+internal fun refusePdf(name: String, bytes: ByteArray) {
+    if (String(bytes, 0, minOf(bytes.size, 1024), Charsets.ISO_8859_1).contains("%PDF-")) {
+        throw BankFileException(
+            "\"$name\" is a PDF, not a bank file. A credit report goes in Banking > Credit reports. " +
+                "For transactions, download CSV, QFX or OFX from your bank's website.",
+        )
+    }
+}
+
 internal const val MAX_FILE_BYTES = 25_000_000L
 
 /**
@@ -51,6 +61,7 @@ class BankFileIds @Inject constructor(
     }
 
     suspend fun idsIn(name: String, bytes: ByteArray, maskedNumber: String): List<String> {
+        refusePdf(name, bytes)
         if (isOfx(bytes)) {
             val draft = OfxFileReader().read(bytes, name)
             val account = draft.accounts.firstOrNull { it.maskedNumber == maskedNumber } ?: draft.accounts.singleOrNull()
