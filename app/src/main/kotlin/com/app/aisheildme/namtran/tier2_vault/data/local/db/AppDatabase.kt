@@ -8,6 +8,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.AutoMigrationSpec
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.AccountDao
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.ClassificationDao
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.TxnCategoryEntity
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.MerchantEntity
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.LearnedRuleEntity
@@ -198,6 +199,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun insuranceDao(): InsuranceDao
     abstract fun negotiatorTaskDao(): NegotiatorTaskDao
     abstract fun conversationDao(): ConversationDao
+    abstract fun classificationDao(): ClassificationDao
 
     /** After each auto-migration: add CHECK triggers + seed rows for the tables now present. */
     class VaultExtrasSpec : AutoMigrationSpec {

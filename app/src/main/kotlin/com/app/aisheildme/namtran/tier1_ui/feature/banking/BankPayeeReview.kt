@@ -40,6 +40,8 @@ import com.app.aisheildme.namtran.tier2_vault.bankimport.SpendingChoice
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankAccountUse
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankTransactionRow
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.CommerceDao
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.RuleScope
+import com.app.aisheildme.namtran.tier3_negotiator.agents.banking.FinancialClassificationAgent
 import com.app.aisheildme.namtran.tier2_vault.data.repository.VaultUserRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -91,6 +93,7 @@ class BankPayeeReviewViewModel @Inject constructor(
     private val commerce: CommerceDao,
     private val users: VaultUserRepository,
     private val importer: BankFileImporter,
+    private val classifier: FinancialClassificationAgent,
 ) : ViewModel() {
 
     private val _payees = MutableStateFlow<VaultList<PayeeGroup>>(VaultList.Loading)
@@ -137,7 +140,7 @@ class BankPayeeReviewViewModel @Inject constructor(
         viewModelScope.launch {
             runCatching {
                 val userId = users.currentUserId() ?: return@launch
-                importer.classify(userId, group.anyTransactionId, group.payee, samePayee = true, choice = choice)
+                classifier.choose(userId, group.anyTransactionId, choice.categoryId, RuleScope.PAYEE)
                 reload()
             }
         }

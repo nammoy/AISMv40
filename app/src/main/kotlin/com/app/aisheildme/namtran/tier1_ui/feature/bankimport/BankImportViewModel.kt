@@ -1,5 +1,6 @@
 package com.app.aisheildme.namtran.tier1_ui.feature.bankimport
 
+import com.app.aisheildme.namtran.tier3_negotiator.agents.banking.FinancialClassificationAgent
 import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
@@ -43,6 +44,7 @@ import javax.inject.Inject
 class BankImportViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val importer: BankFileImporter,
+    private val classifier: FinancialClassificationAgent,
     private val users: VaultUserRepository,
     private val layouts: CsvLayoutStore,
     private val advisor: CsvLayoutAdvisor,
@@ -254,6 +256,8 @@ class BankImportViewModel @Inject constructor(
                 val result = importer.import(userId, review.draft, review.keep, review.bankName.trim(), skip, sameAs, review.business)
                 // Confirmed once: the next file with this bank's layout skips the guessing.
                 review.columns?.let { runCatching { layouts.save(it.file.signature, it.layout) } }
+                // Classify what came in: the user's rules and sure signals settle it; Nano suggests the rest for Review.
+                runCatching { classifier.classify(userId) }
                 Step.Done(result, review.bankName.trim())
             } catch (e: CancellationException) {
                 throw e

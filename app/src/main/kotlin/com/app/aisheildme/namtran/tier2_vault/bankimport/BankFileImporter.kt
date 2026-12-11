@@ -1,5 +1,6 @@
 package com.app.aisheildme.namtran.tier2_vault.bankimport
 
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.TxnCategories
 import androidx.room.withTransaction
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.AppDatabase
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankAccountEntity
@@ -326,8 +327,8 @@ class BankFileImporter @Inject constructor(
 }
 
 /** What the user says a transaction (or payee) is: [purpose] is null for money that isn't spending. */
-enum class SpendingChoice(val purpose: BankAccountUse?) {
-    PERSONAL(BankAccountUse.PERSONAL),
-    BUSINESS(BankAccountUse.BUSINESS),
-    NOT_SPENDING(null),
+enum class SpendingChoice(val purpose: BankAccountUse?, val categoryId: Long) {
+    PERSONAL(BankAccountUse.PERSONAL, TxnCategories.PERSONAL_EXPENSE),
+    BUSINESS(BankAccountUse.BUSINESS, TxnCategories.BUSINESS_EXPENSE),
+    NOT_SPENDING(null, TxnCategories.TRANSFER),
 }

@@ -1,0 +1,194 @@
+package com.app.aisheildme.namtran.tier3_negotiator.agents.banking
+
+import androidx.room.withTransaction
+import com.app.aisheildme.namtran.tier2_vault.bankimport.BankFileImporter
+import com.app.aisheildme.namtran.tier2_vault.bankimport.BankTransactionRules
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.AppDatabase
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankAccountType
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankTransactionType
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.ClassifiableTransaction
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.ClassificationSource
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.MerchantEntity
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.RuleScope
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.TxnCategories
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.TxnCategoryEntity
+import com.app.aisheildme.namtran.tier3_negotiator.learning.FeedbackLearner
+import com.app.aisheildme.namtran.tier3_negotiator.learning.LabelOption
+import com.app.aisheildme.namtran.tier3_negotiator.learning.LabelSuggester
+import com.app.aisheildme.namtran.tier3_negotiator.learning.LearningDomain
+import com.app.aisheildme.namtran.tier3_negotiator.learning.LearningEngine
+import com.app.aisheildme.namtran.tier3_negotiator.learning.NanoLabelSuggester
+import java.time.LocalDate
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/** Banking as a [LearningDomain]: bank transactions, labelled with category ids. */
+object BankingClassificationDomain : LearningDomain<ClassifiableTransaction> {
+    override val name = TxnCategories.DOMAIN
+
+    override fun id(item: ClassifiableTransaction) = item.banking_transaction_id
+    override fun matchKey(item: ClassifiableTransaction) = item.payee
+    override fun scopeKeys(item: ClassifiableTransaction) = listOf(accountScope(item.bank_account_id), "")
+
+    fun accountScope(accountId: Long) = "account:$accountId"
+
+    private val PAY_WORDS = listOf("payroll", "direct dep", "dir dep", "salary")
+
+    /** Sure without asking: card payments and transfers move the user's own money; interest and pay are income. */
+    override fun signal(item: ClassifiableTransaction): String? {
+        val d = item.description.lowercase()
+        return when {
+            item.description == BankFileImporter.ADJUSTMENT_DESCRIPTION -> TxnCategories.OTHER
+            item.transaction_type == BankTransactionType.TRANSFER || item.transaction_type == BankTransactionType.PAYMENT ||
+                BankTransactionRules.isCardPayment(item.description) -> TxnCategories.TRANSFER
+            item.transaction_type == BankTransactionType.INTEREST && item.amount > 0 -> TxnCategories.INCOME
+            item.amount > 0 && PAY_WORDS.any { it in d } -> TxnCategories.INCOME
+            else -> null
+        }?.toString()
+    }
+
+    override fun describe(item: ClassifiableTransaction): String {
+        val direction = if (item.amount < 0) "money out" else "money in"
+        val account = if (item.account_type == BankAccountType.CREDIT_CARD) "credit card" else "bank account"
+        val category = item.bank_category?.takeIf { it.isNotBlank() }?.let { " (bank's category: ${it.take(40)})" }.orEmpty()
+        return "$direction, $account: \"${item.payee.take(60)}\"$category"
+    }
+
+    override val modelTask =
+        "You sort one person's bank and credit card transactions into categories. A business expense is " +
+            "something bought for a business (software, office supplies, business travel); everyday " +
+            "living costs are personal expenses. Money moved between the person's own accounts, credit " +
+            "card payments and loan payments are transfers. Pay, interest and refunds received are income."
+}
+
+/**
+ * The Financial Classification Agent (Tier 3): classifies the user's bank transactions with the
+ * learning framework (their rules, sure signals, then Gemini Nano suggestions they confirm) and learns
+ * from every confirmation and correction. All arithmetic stays in SQL and Kotlin; Nano only names a
+ * category. Everything runs on the phone.
+ */
+@Singleton
+class FinancialClassificationAgent(
+    private val db: AppDatabase,
+    private val suggester: LabelSuggester?,
+    private val today: () -> LocalDate,
+) {
+    @Inject constructor(db: AppDatabase, suggester: NanoLabelSuggester) : this(db, suggester, { LocalDate.now() })
+
+    data class Summary(val settled: Int, val suggested: Int, val unclassified: Int, val changed: Int)
+
+    private val dao get() = db.classificationDao()
+
+    /** The categories the user can pick from (built-in five and their own subcategories). */
+    suspend fun categories(userId: Long): List<TxnCategoryEntity> = dao.categories(userId)
+
+    /**
+     * Classifies every transaction the user didn't settle themselves: rules and signals for all of
+     * them, Nano ([useModel]) only for ones with no category yet. Also refreshes the merchant list.
+     */
+    suspend fun classify(userId: Long, useModel: Boolean = true): Summary {
+        val rows = dao.classifiable(userId)
+        val open = rows.filter { it.category_source != ClassificationSource.USER }
+        val options = options(dao.categories(userId))
+        val engine = LearningEngine(dao, if (useModel) suggester else null)
+        val verdicts = engine.decide(userId, BankingClassificationDomain, open, options) { it.category_id == null }
+
+        var changed = 0
+        db.withTransaction {
+            val hits = HashMap<Long, Int>()
+            open.groupBy { row ->
+                val v = verdicts[row.banking_transaction_id]
+                when {
+                    v != null -> Triple(v.label.toLong(), v.source, v.confirmed)
+                    // Its rule or signal is gone: unclassified again. A model suggestion stays until the user answers it.
+                    row.category_source == ClassificationSource.RULE || row.category_source == ClassificationSource.SIGNAL -> Triple(null, null, false)
+                    else -> Triple(row.category_id, row.category_source, row.category_confirmed)
+                }
+            }.forEach { (target, group) ->
+                val moved = group.filter { Triple(it.category_id, it.category_source, it.category_confirmed) != target }
+                if (moved.isEmpty()) return@forEach
+                moved.map { it.banking_transaction_id }.chunked(CHUNK).forEach { ids ->
+                    dao.setCategory(userId, ids, target.first, target.second, target.third)
+                    dao.syncSpendingColumns(ids)
+                }
+                moved.forEach { r -> verdicts[r.banking_transaction_id]?.ruleId?.let { hits.merge(it, 1, Int::plus) } }
+                changed += moved.size
+            }
+            hits.forEach { (ruleId, n) -> dao.addHits(ruleId, n) }
+            refreshMerchants(userId, rows)
+        }
+        val after = dao.classifiable(userId)
+        return Summary(
+            settled = after.count { it.category_confirmed },
+            suggested = after.count { it.category_id != null && !it.category_confirmed },
+            unclassified = after.count { it.category_id == null },
+            changed = changed,
+        )
+    }
+
+    /**
+     * The user's choice for one transaction: [categoryId] for it alone, for its payee on its account,
+     * or for its payee on every account ([scope]). A payee-wide choice also applies straight away to
+     * that payee's other transactions (it is the user's latest word on them) and to future imports.
+     * Returns how many transactions changed, 0 when the transaction or category isn't the user's.
+     */
+    suspend fun choose(userId: Long, transactionId: Long, categoryId: Long, scope: RuleScope): Int {
+        val rows = dao.classifiable(userId)
+        val row = rows.firstOrNull { it.banking_transaction_id == transactionId } ?: return 0
+        if (dao.categories(userId).none { it.category_id == categoryId }) return 0
+        val accountScope = BankingClassificationDomain.accountScope(row.bank_account_id)
+        val targets = when (scope) {
+            RuleScope.TRANSACTION -> listOf(row)
+            RuleScope.ACCOUNT_PAYEE -> rows.filter { it.payee == row.payee && it.bank_account_id == row.bank_account_id }
+            RuleScope.PAYEE -> rows.filter { it.payee == row.payee }
+        }
+        return db.withTransaction {
+            FeedbackLearner(dao).learn(
+                userId, TxnCategories.DOMAIN, transactionId, row.payee, scope, accountScope,
+                chosen = categoryId.toString(), predicted = row.category_id?.toString(), predictedSource = row.category_source,
+                today = today().toString(),
+            )
+            var n = 0
+            targets.map { it.banking_transaction_id }.chunked(CHUNK).forEach { ids ->
+                n += dao.setCategory(userId, ids, categoryId, ClassificationSource.USER, true)
+                dao.syncSpendingColumns(ids)
+            }
+            n
+        }
+    }
+
+    /** Accepts what a transaction has now (e.g. a Nano suggestion) as the user's own choice. */
+    suspend fun confirm(userId: Long, transactionId: Long, scope: RuleScope): Int {
+        val row = dao.classifiable(userId).firstOrNull { it.banking_transaction_id == transactionId } ?: return 0
+        val categoryId = row.category_id ?: return 0
+        return choose(userId, transactionId, categoryId, scope)
+    }
+
+    private suspend fun refreshMerchants(userId: Long, rows: List<ClassifiableTransaction>) {
+        dao.clearMerchants(userId)
+        val merchants = rows.filter { it.description != BankFileImporter.ADJUSTMENT_DESCRIPTION }.groupBy { it.payee }.map { (payee, list) ->
+            MerchantEntity(
+                user_id = userId, payee_key = payee, first_seen = list.minOf { it.transaction_date },
+                last_seen = list.maxOf { it.transaction_date }, transaction_count = list.size,
+            )
+        }
+        if (merchants.isNotEmpty()) dao.insertMerchants(merchants)
+    }
+
+    companion object {
+        private const val CHUNK = 500
+
+        /** What the model may answer: every category, a subcategory named with its kind. */
+        fun options(categories: List<TxnCategoryEntity>): List<LabelOption> {
+            val names = categories.associate { it.category_id to it.name }
+            return categories.map { c ->
+                val hint = when {
+                    c.parent_id != null -> "a kind of ${names[c.parent_id]}"
+                    c.category_id == TxnCategories.OTHER -> "anything that fits nowhere else"
+                    else -> ""
+                }
+                LabelOption(c.category_id.toString(), c.name, hint)
+            }
+        }
+    }
+}

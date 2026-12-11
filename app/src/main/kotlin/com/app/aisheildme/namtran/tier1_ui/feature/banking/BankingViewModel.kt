@@ -1,5 +1,7 @@
 package com.app.aisheildme.namtran.tier1_ui.feature.banking
 
+import com.app.aisheildme.namtran.tier3_negotiator.agents.banking.FinancialClassificationAgent
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.RuleScope
 import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -77,6 +79,7 @@ class BankAccountViewModel @Inject constructor(
     private val commerce: CommerceDao,
     private val users: VaultUserRepository,
     private val importer: BankFileImporter,
+    private val classifier: FinancialClassificationAgent,
     private val fileIds: BankFileIds,
 ) : ViewModel() {
 
@@ -160,7 +163,7 @@ class BankAccountViewModel @Inject constructor(
         viewModelScope.launch {
             runCatching {
                 val userId = users.currentUserId() ?: return@launch
-                importer.classify(userId, edit.transaction.banking_transaction_id, edit.transaction.payee, samePayee, choice)
+                classifier.choose(userId, edit.transaction.banking_transaction_id, choice.categoryId, if (samePayee) RuleScope.PAYEE else RuleScope.TRANSACTION)
                 reload()
             }
         }
