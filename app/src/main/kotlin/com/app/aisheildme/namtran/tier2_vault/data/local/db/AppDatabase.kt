@@ -8,6 +8,11 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.AutoMigrationSpec
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.AccountDao
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.TxnCategoryEntity
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.MerchantEntity
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.LearnedRuleEntity
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.ClassificationFeedbackEntity
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.RecurringPatternEntity
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.AiRequestLogEntity
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.LocalAccountEntity
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.AllergyEntity
@@ -94,7 +99,7 @@ import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.VendorConnecti
  * File name is kept as "checkin_history.db" so existing installs upgrade in place.
  */
 @Database(
-    version = 12,
+    version = 13,
     exportSchema = true,
     entities = [
         CheckInSummaryEntity::class,
@@ -161,6 +166,12 @@ import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.VendorConnecti
         // v8 conversation history and execution log
         ConversationTurnEntity::class,
         ExecutionLogEntity::class,
+        // v13 transaction learning and classification
+        TxnCategoryEntity::class,
+        MerchantEntity::class,
+        LearnedRuleEntity::class,
+        ClassificationFeedbackEntity::class,
+        RecurringPatternEntity::class,
     ],
     autoMigrations = [
         AutoMigration(from = 1, to = 2, spec = AppDatabase.VaultExtrasSpec::class),
@@ -174,6 +185,7 @@ import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.VendorConnecti
         AutoMigration(from = 9, to = 10, spec = AppDatabase.DropQuickBooksSpec::class),
         AutoMigration(from = 10, to = 11, spec = AppDatabase.VaultExtrasSpec::class),
         AutoMigration(from = 11, to = 12, spec = AppDatabase.VaultExtrasSpec::class),
+        AutoMigration(from = 12, to = 13, spec = AppDatabase.ClassificationSpec::class),
     ],
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -206,6 +218,14 @@ abstract class AppDatabase : RoomDatabase() {
     @DeleteColumn(tableName = "insurance_premium", columnName = "qbo_transaction_id")
     class DropQuickBooksSpec : AutoMigrationSpec {
         override fun onPostMigrate(db: SupportSQLiteDatabase) = VaultSchemaExtras.apply(db)
+    }
+
+    /** v13: categories and learning tables; the user's earlier choices carry over as categories and rules. */
+    class ClassificationSpec : AutoMigrationSpec {
+        override fun onPostMigrate(db: SupportSQLiteDatabase) {
+            VaultSchemaExtras.apply(db)
+            VaultSchemaExtras.carryChoicesIntoCategories(db)
+        }
     }
 
     /** Fresh installs: Room creates every table from the entities, then we add triggers + seeds. */

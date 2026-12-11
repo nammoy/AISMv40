@@ -70,3 +70,18 @@ enum class ClaimStatus { DRAFT, SUBMITTED, IN_REVIEW, APPROVED, DENIED, PAID, CL
 enum class InsuranceDocumentType {
     POLICY_CARD, DECLARATION_PAGE, EOB, CLAIM_FORM, BILL, AUTHORIZATION, OTHER,
 }
+
+// Transaction learning and classification (vault v13)
+enum class CategoryKind { PERSONAL_EXPENSE, BUSINESS_EXPENSE, INCOME, TRANSFER, OTHER }
+
+/** Who decided a transaction's category. USER/RULE/SIGNAL are settled; MODEL (Gemini Nano) waits for the user. */
+enum class ClassificationSource { USER, RULE, SIGNAL, MODEL }
+
+enum class RuleOrigin { CORRECTION, CONFIRMATION, MIGRATED }
+
+/** How far a confirmation or correction reaches: this transaction, this payee on this account, or this payee anywhere. */
+enum class RuleScope { TRANSACTION, ACCOUNT_PAYEE, PAYEE }
+
+enum class RecurringCadence { MONTHLY, QUARTERLY, ANNUAL }
+
+enum class AmountKind { FIXED, VARIABLE }

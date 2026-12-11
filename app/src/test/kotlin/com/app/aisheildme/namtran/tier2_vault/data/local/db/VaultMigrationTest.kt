@@ -184,6 +184,40 @@ class VaultMigrationTest {
         }
     }
 
+    @Test
+    fun migrate12To13_carriesTheUsersChoicesIntoCategoriesAndRules() {
+        helper.createDatabase(dbName, 12).use { db ->
+            db.execSQL("INSERT INTO individual_user (user_id, first_name, last_name) VALUES (1, 'Ada', 'Lovelace')")
+            db.execSQL("INSERT INTO organization (organization_id, organization_name, organization_type) VALUES (1, 'Harbor', 'BANK')")
+            db.execSQL("INSERT INTO bank_account (bank_account_id, user_id, organization_id, account_type, masked_account_number) VALUES (1, 1, 1, 'CHECKING', '****8660')")
+            fun txn(id: Int, text: String, purpose: String?, counts: Int?) = db.execSQL(
+                """INSERT INTO banking_transaction (banking_transaction_id, bank_account_id, transaction_date, transaction_type, description, amount, purpose, counts_as_spending)
+                   VALUES ($id, 1, '2026-11-12', 'DEBIT', '$text', -10.0, ${purpose?.let { "'$it'" } ?: "NULL"}, ${counts ?: "NULL"})""",
+            )
+            txn(1, "Online Payment To HL", null, 0)
+            txn(2, "Corner Bistro", "BUSINESS", 1)
+            txn(3, "Green Basket", null, 1)
+            txn(4, "Not chosen", "BUSINESS", null)
+            db.execSQL("INSERT INTO payee_rule (user_id, payee, purpose, counts_as_spending) VALUES (1, 'Online Payment To HL', NULL, 0), (1, 'Corner Bistro', 'BUSINESS', 1)")
+        }
+        helper.runMigrationsAndValidate(dbName, 13, true).use { db ->
+            assertEquals(5, count(db, "SELECT COUNT(*) FROM txn_category WHERE user_id IS NULL"))
+            val got = db.query("SELECT banking_transaction_id, category_id, category_source, category_confirmed FROM banking_transaction ORDER BY 1").use { c ->
+                buildList { while (c.moveToNext()) add(listOf(c.getLong(0), if (c.isNull(1)) null else c.getLong(1), c.getString(2), c.getInt(3))) }
+            }
+            assertEquals(
+                "[[1, 4, USER, 1], [2, 2, USER, 1], [3, 1, USER, 1], [4, null, null, 0]]",
+                got.toString(),
+            )
+            val rules = db.query("SELECT match_key, label, created_from, scope_key FROM learned_rule ORDER BY match_key").use { c ->
+                buildList { while (c.moveToNext()) add(listOf(c.getString(0), c.getString(1), c.getString(2), c.getString(3))) }
+            }
+            assertEquals(listOf(listOf("Corner Bistro", "2", "MIGRATED", ""), listOf("Online Payment To HL", "4", "MIGRATED", "")), rules)
+            assertRejected(db, "UPDATE banking_transaction SET category_source = 'GUESS'")
+            assertRejected(db, "INSERT INTO txn_category (user_id, name, kind) VALUES (1, 'Pets', 'PETS')")
+        }
+    }
+
     private fun assertRejected(db: SupportSQLiteDatabase, sql: String) {
         try {
             db.execSQL(sql)
@@ -220,11 +254,11 @@ class VaultMigrationTest {
     }
 
     companion object {
-        const val LATEST = 11
+        const val LATEST = 13
 
         val SEED_TABLES = listOf(
             "fhir_resource_type", "credit_bureau", "credit_score_model", "credit_account_type",
-            "credit_factor", "insurance_policy_type", "insurance_coverage_category",
+            "credit_factor", "insurance_policy_type", "insurance_coverage_category", "txn_category",
         )
     }
 }

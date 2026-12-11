@@ -177,10 +177,12 @@ data class PayeeRuleEntity(
     tableName = "banking_transaction",
     foreignKeys = [
         ForeignKey(BankAccountEntity::class, ["bank_account_id"], ["bank_account_id"], onDelete = CASCADE),
+        ForeignKey(TxnCategoryEntity::class, ["category_id"], ["category_id"], onDelete = ForeignKey.SET_NULL),
     ],
     indices = [
         Index(value = ["bank_account_id", "external_transaction_id"], unique = true),
         Index(value = ["bank_account_id", "transaction_date"], name = "idx_bank_txn_account_date"),
+        Index("category_id"),
     ],
 )
 data class BankingTransactionEntity(
@@ -213,6 +215,12 @@ data class BankingTransactionEntity(
      * check): the ID the other file gives it. Undoing either file then keeps the row for the other; v12.
      */
     val other_file_id: String? = null,
+    /** Its category ([TxnCategoryEntity]); null: not classified yet; v13. */
+    val category_id: Long? = null,
+    /** Who set [category_id]; v13. */
+    val category_source: ClassificationSource? = null,
+    /** True once settled (the user, their rule or a sure signal); a Gemini Nano suggestion stays false until the user confirms it; v13. */
+    @ColumnInfo(defaultValue = "0") val category_confirmed: Boolean = false,
 )
 
 // 8. QuickBooks Online: its tables were removed in v10. QuickBooks only feeds bank accounts, so its

@@ -54,6 +54,15 @@ object VaultSchemaExtras {
         check<BankTransactionType>("banking_transaction", "transaction_type"),
         check<BankAccountUse>("banking_transaction", "purpose"),
         check<BankAccountUse>("payee_rule", "purpose"),
+        check<ClassificationSource>("banking_transaction", "category_source"),
+        bool("banking_transaction", "category_confirmed"),
+        check<CategoryKind>("txn_category", "kind"),
+        check<RuleOrigin>("learned_rule", "created_from"),
+        check<ClassificationSource>("classification_feedback", "predicted_source"),
+        check<RuleScope>("classification_feedback", "scope"),
+        check<RecurringCadence>("recurring_pattern", "cadence"),
+        check<AmountKind>("recurring_pattern", "amount_kind"),
+        bool("recurring_pattern", "active"),
         check<FhirLinkType>("fhir_resource_link", "link_type"),
         // Credit Karma
         check<CreditProfileStatus>("credit_karma_profile", "profile_status"),
@@ -128,6 +137,11 @@ object VaultSchemaExtras {
     // ---------------------------------------------------------------- seed data
 
     private fun seed(db: SupportSQLiteDatabase, tables: Set<String>) {
+        if ("txn_category" in tables) {
+            // The five built-in categories, ids 1-5 (TxnCategories), shared by every user.
+            val rows = TxnCategories.builtIn.joinToString(",") { (id, kind) -> "($id, NULL, NULL, '${TxnCategories.nameOf(kind)}', '${kind.name}')" }
+            db.execSQL("INSERT OR IGNORE INTO txn_category(category_id, user_id, parent_id, name, kind) VALUES $rows")
+        }
         if ("fhir_resource_type" in tables) {
             db.execSQL(
                 """INSERT OR IGNORE INTO fhir_resource_type(resource_type) VALUES
@@ -202,6 +216,31 @@ object VaultSchemaExtras {
                    ('OTHER', 'Other coverage category')""",
             )
         }
+    }
+
+    /**
+     * v13: the choices the user already made become categories and rules. Not spending -> Transfer;
+     * spending marked business -> Business Expense, else Personal Expense (all settled, by the user).
+     * Each payee rule becomes a learned rule for that payee on any account. Idempotent.
+     */
+    fun carryChoicesIntoCategories(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """UPDATE banking_transaction
+               SET category_id = CASE WHEN counts_as_spending = 0 THEN ${TxnCategories.TRANSFER}
+                                      WHEN purpose = 'BUSINESS' THEN ${TxnCategories.BUSINESS_EXPENSE}
+                                      ELSE ${TxnCategories.PERSONAL_EXPENSE} END,
+                   category_source = 'USER', category_confirmed = 1
+               WHERE counts_as_spending IS NOT NULL AND category_id IS NULL""",
+        )
+        db.execSQL(
+            """INSERT OR IGNORE INTO learned_rule(user_id, domain, scope_key, match_key, label, created_from, hits, created_at, updated_at)
+               SELECT user_id, '${TxnCategories.DOMAIN}', '', payee,
+                      CAST(CASE WHEN counts_as_spending = 0 THEN ${TxnCategories.TRANSFER}
+                                WHEN purpose = 'BUSINESS' THEN ${TxnCategories.BUSINESS_EXPENSE}
+                                ELSE ${TxnCategories.PERSONAL_EXPENSE} END AS TEXT),
+                      'MIGRATED', 0, date('now'), date('now')
+               FROM payee_rule WHERE counts_as_spending IS NOT NULL OR purpose IS NOT NULL""",
+        )
     }
 
     private fun seedScoreModel(db: SupportSQLiteDatabase, name: String, versionSql: String, versionMatch: String) {
