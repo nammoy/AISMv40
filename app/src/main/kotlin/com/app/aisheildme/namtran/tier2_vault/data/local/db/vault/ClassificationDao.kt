@@ -66,11 +66,29 @@ interface ClassificationDao {
     @Query(
         """SELECT t.banking_transaction_id, t.bank_account_id, a.account_type, t.transaction_date, t.description,
                   t.merchant_name, t.amount, t.transaction_type, t.bank_type, t.bank_category,
-                  t.category_id, t.category_source, t.category_confirmed
+                  t.category_id, t.category_source, t.category_confirmed, a.account_use
            FROM banking_transaction t JOIN bank_account a ON a.bank_account_id = t.bank_account_id
            WHERE a.user_id = :userId""",
     )
     suspend fun classifiable(userId: Long): List<ClassifiableTransaction>
+
+    /**
+     * When an account becomes a business account, the user's earlier personal/business choices for its
+     * purchases give way to it (it is their latest word on the account): they become open again, so
+     * the account's rule settles them. Transfers, income and Other they chose are kept.
+     */
+    @Query(
+        """UPDATE banking_transaction SET category_source = NULL, category_confirmed = 0
+           WHERE bank_account_id = :accountId
+             AND bank_account_id IN (SELECT bank_account_id FROM bank_account WHERE user_id = :userId)
+             AND category_source = 'USER' AND amount < 0
+             AND category_id IN (SELECT category_id FROM txn_category WHERE kind IN ('PERSONAL_EXPENSE', 'BUSINESS_EXPENSE'))""",
+    )
+    suspend fun reopenExpenseChoices(userId: Long, accountId: Long): Int
+
+    /** A settled category was taken away: the older spending columns follow the account again. */
+    @Query("UPDATE banking_transaction SET counts_as_spending = NULL, purpose = NULL WHERE banking_transaction_id IN (:transactionIds)")
+    suspend fun clearSpendingColumns(transactionIds: List<Long>): Int
 
     /** Sets the category of some of the user's transactions (only the user's own are changed). */
     @Query(
@@ -122,6 +140,9 @@ data class ClassifiableTransaction(
     val category_id: Long?,
     val category_source: ClassificationSource?,
     val category_confirmed: Boolean,
+    /** Whether the user marked the account as personal or business. */
+    val account_use: BankAccountUse = BankAccountUse.PERSONAL,
 ) {
+    val onBusinessAccount: Boolean get() = account_use == BankAccountUse.BUSINESS
     val payee: String get() = BankTransactionRules.payeeOf(merchant_name, description)
 }

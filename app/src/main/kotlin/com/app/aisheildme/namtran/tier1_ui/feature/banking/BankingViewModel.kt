@@ -130,15 +130,19 @@ class BankAccountViewModel @Inject constructor(
 
     /**
      * Marks the account as a business account (with the business's name, blank for none) or back to
-     * personal. Transactions whose source said otherwise (QuickBooks' Purpose) keep their own label.
+     * personal, and reclassifies its transactions: on a business account every purchase is a business
+     * expense unless marked otherwise there. Going back to personal, Nano suggests again afterwards.
      */
     fun setUse(use: BankAccountUse, businessName: String? = null) {
         viewModelScope.launch {
             runCatching {
                 val userId = users.currentUserId() ?: return@launch
-                val name = if (use == BankAccountUse.BUSINESS) businessName?.trim()?.take(80)?.ifEmpty { null } else null
-                commerce.setAccountUse(userId, route.accountId, use, name)
+                if (!classifier.setAccountUse(userId, route.accountId, use, businessName)) return@launch
                 reload() // the transactions' "· business" tags follow the account's label
+                if (use == BankAccountUse.PERSONAL) {
+                    classifier.classify(userId) // Nano's suggestions for the purchases that are open again
+                    reload()
+                }
             }
         }
     }

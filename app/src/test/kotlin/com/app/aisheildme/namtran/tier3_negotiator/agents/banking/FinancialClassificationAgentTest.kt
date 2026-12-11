@@ -5,6 +5,7 @@ import com.app.aisheildme.namtran.tier2_vault.data.local.db.AppDatabase
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.newVaultDb
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankAccountEntity
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankAccountType
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankAccountUse
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankTransactionType
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankingTransactionEntity
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.CategoryKind
@@ -173,6 +174,42 @@ class FinancialClassificationAgentTest {
         val other = db.coreDao().insertUser(IndividualUserEntity(first_name = "Grace", last_name = "Hopper"))
         assertEquals(0, agent().choose(other, g.banking_transaction_id, TxnCategories.OTHER, RuleScope.PAYEE))
         assertEquals(0, agent().choose(userId, g.banking_transaction_id, 9999, RuleScope.PAYEE))
+    }
+
+    @Test fun a_business_card_makes_its_purchases_business_expenses_and_back() = runTest {
+        // Earlier: the grocer marked personal everywhere, and one card purchase marked personal by hand.
+        agent().classify(userId)
+        val grocery = rows().getValue("GREEN BASKET 0042")
+        agent().choose(userId, grocery.banking_transaction_id, TxnCategories.PERSONAL_EXPENSE, RuleScope.PAYEE)
+        txn(checking, "2026-11-06", -25.00, "GREEN BASKET 0042")
+
+        assertTrue(agent().setAccountUse(userId, card, BankAccountUse.BUSINESS, " Demo Consulting "))
+        val r = db.classificationDao().classifiable(userId)
+        val onCard = r.filter { it.bank_account_id == card }.associateBy { it.description }
+        val business = Triple(TxnCategories.BUSINESS_EXPENSE, ClassificationSource.RULE, true)
+        assertEquals("The account wins over the payee-wide choice", business, onCard.getValue("GREEN BASKET 0042").state())
+        assertEquals("Even what Nano couldn't name", business, onCard.getValue("MYSTERY SHOP").state())
+        assertEquals("A card payment is still a transfer", TxnCategories.TRANSFER, onCard.getValue("AUTOMATIC PAYMENT - THANK").category_id)
+        assertEquals("The checking purchase keeps the payee rule", TxnCategories.PERSONAL_EXPENSE, r.single { it.bank_account_id == checking && it.payee == "GREEN BASKET 0042" }.category_id)
+        assertEquals("Demo Consulting", db.commerceDao().bankAccounts(userId).single { it.bank_account_id == card }.business_name)
+        assertEquals("BUSINESS", db.commerceDao().bankTransactions(userId, "2026-11-03", "2026-11-04").single().purpose.name)
+
+        // On the business card, "this payee" means on this card: a rule for the card only.
+        agent().choose(userId, onCard.getValue("MYSTERY SHOP").banking_transaction_id, TxnCategories.PERSONAL_EXPENSE, RuleScope.PAYEE)
+        txn(card, "2026-12-03", -9.00, "MYSTERY SHOP")
+        txn(checking, "2026-12-03", -7.00, "MYSTERY SHOP")
+        agent(null).classify(userId)
+        val dec = db.classificationDao().classifiable(userId).filter { it.transaction_date == "2026-12-03" }.associateBy { it.bank_account_id }
+        assertEquals(TxnCategories.PERSONAL_EXPENSE, dec.getValue(card).category_id)
+        assertNull("Not a rule for the personal accounts", dec.getValue(checking).category_id)
+
+        // Back to personal: the account's business labels are lifted and open for review again.
+        assertTrue(agent(null).setAccountUse(userId, card, BankAccountUse.PERSONAL, "ignored"))
+        val back = db.classificationDao().classifiable(userId).filter { it.bank_account_id == card }.associateBy { it.description }
+        assertEquals("The payee-wide rule applies again", TxnCategories.PERSONAL_EXPENSE, back.getValue("GREEN BASKET 0042").category_id)
+        assertNull(back.getValue("CLOUD DESK SUBSCRIPTION").category_id)
+        assertNull(db.commerceDao().bankAccounts(userId).single { it.bank_account_id == card }.business_name)
+        assertFalse("Someone else's account is refused", agent().setAccountUse(userId + 99, card, BankAccountUse.BUSINESS, null))
     }
 
     @Test fun the_merchant_list_counts_each_payee() = runTest {

@@ -260,9 +260,9 @@ private fun AccountUseRows(a: BankAccountRow, onSet: (BankAccountUse, String?) -
         SettingsRow(
             title = "Business account",
             subtitle = if (business) {
-                "Left out of your personal spending; ask about \"business spending\" to see it"
+                "Every purchase here counts as a business expense. Tap one to mark it personal"
             } else {
-                "Turn on if this account is for a business, so its spending isn't counted as yours"
+                "Turn on if this account or card is only for a business: its purchases then count as business expenses"
             },
             onClick = { onSet(if (business) BankAccountUse.PERSONAL else BankAccountUse.BUSINESS, a.business_name) },
             trailing = {

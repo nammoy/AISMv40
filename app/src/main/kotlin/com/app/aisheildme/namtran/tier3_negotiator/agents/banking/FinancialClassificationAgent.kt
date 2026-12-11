@@ -5,6 +5,7 @@ import com.app.aisheildme.namtran.tier2_vault.bankimport.BankFileImporter
 import com.app.aisheildme.namtran.tier2_vault.bankimport.BankTransactionRules
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.AppDatabase
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankAccountType
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankAccountUse
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.BankTransactionType
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.ClassifiableTransaction
 import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.ClassificationSource
@@ -28,7 +29,16 @@ object BankingClassificationDomain : LearningDomain<ClassifiableTransaction> {
 
     override fun id(item: ClassifiableTransaction) = item.banking_transaction_id
     override fun matchKey(item: ClassifiableTransaction) = item.payee
-    override fun scopeKeys(item: ClassifiableTransaction) = listOf(accountScope(item.bank_account_id), "")
+    /**
+     * A business account's own rules only: a payee the user marked personal on their personal accounts
+     * is still business when bought on the business card.
+     */
+    override fun scopeKeys(item: ClassifiableTransaction) =
+        if (item.onBusinessAccount) listOf(accountScope(item.bank_account_id)) else listOf(accountScope(item.bank_account_id), "")
+
+    /** Money spent from an account the user marked as business is a business expense. */
+    override fun groupDefault(item: ClassifiableTransaction): String? =
+        if (item.onBusinessAccount && item.amount < 0) TxnCategories.BUSINESS_EXPENSE.toString() else null
 
     fun accountScope(accountId: Long) = "account:$accountId"
 
@@ -111,6 +121,10 @@ class FinancialClassificationAgent(
                     dao.setCategory(userId, ids, target.first, target.second, target.third)
                     dao.syncSpendingColumns(ids)
                 }
+                // No longer settled (e.g. the account went back to personal): the old columns follow the account again.
+                if (!target.third) {
+                    moved.filter { it.category_confirmed }.map { it.banking_transaction_id }.chunked(CHUNK).forEach { dao.clearSpendingColumns(it) }
+                }
                 moved.forEach { r -> verdicts[r.banking_transaction_id]?.ruleId?.let { hits.merge(it, 1, Int::plus) } }
                 changed += moved.size
             }
@@ -137,10 +151,13 @@ class FinancialClassificationAgent(
         val row = rows.firstOrNull { it.banking_transaction_id == transactionId } ?: return 0
         if (dao.categories(userId).none { it.category_id == categoryId }) return 0
         val accountScope = BankingClassificationDomain.accountScope(row.bank_account_id)
+        // Business and personal accounts keep separate payee rules: "every transaction from this payee"
+        // on a business account means on that account; on a personal one, on the personal accounts.
+        val scope = if (scope == RuleScope.PAYEE && row.onBusinessAccount) RuleScope.ACCOUNT_PAYEE else scope
         val targets = when (scope) {
             RuleScope.TRANSACTION -> listOf(row)
             RuleScope.ACCOUNT_PAYEE -> rows.filter { it.payee == row.payee && it.bank_account_id == row.bank_account_id }
-            RuleScope.PAYEE -> rows.filter { it.payee == row.payee }
+            RuleScope.PAYEE -> rows.filter { it.payee == row.payee && !it.onBusinessAccount }
         }
         return db.withTransaction {
             FeedbackLearner(dao).learn(
@@ -155,6 +172,23 @@ class FinancialClassificationAgent(
             }
             n
         }
+    }
+
+    /**
+     * Marks an account as personal or business ([businessName] optional, business only) and
+     * reclassifies: a business account's purchases become business expenses, except ones the user
+     * then marks otherwise on that account. Going back to personal leaves them open for review again.
+     * Returns false when the account isn't the user's.
+     */
+    suspend fun setAccountUse(userId: Long, accountId: Long, use: BankAccountUse, businessName: String?, useModel: Boolean = false): Boolean {
+        val name = if (use == BankAccountUse.BUSINESS) businessName?.trim()?.take(80)?.ifEmpty { null } else null
+        val changed = db.withTransaction {
+            if (db.commerceDao().setAccountUse(userId, accountId, use, name) == 0) return@withTransaction false
+            if (use == BankAccountUse.BUSINESS) dao.reopenExpenseChoices(userId, accountId)
+            true
+        }
+        if (changed) classify(userId, useModel)
+        return changed
     }
 
     /** Accepts what a transaction has now (e.g. a Nano suggestion) as the user's own choice. */

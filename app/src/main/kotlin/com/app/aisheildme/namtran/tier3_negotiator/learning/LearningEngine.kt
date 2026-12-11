@@ -14,7 +14,8 @@ import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.RuleScope
  *
  *  1. the user's learned rules, most specific scope first,
  *  2. the domain's sure signals,
- *  3. a suggestion from the on-device model, for items nothing else covers (never settled: the
+ *  3. a default the user set for a whole group of items (e.g. "this account is for business"),
+ *  4. a suggestion from the on-device model, for items nothing else covers (never settled: the
  *     user confirms it),
  *
  * and the [FeedbackLearner] turns each confirmation or correction into a rule. Nothing is retrained;
@@ -34,6 +35,9 @@ interface LearningDomain<I> {
 
     /** A label the domain is sure of without the user (e.g. a card payment is a transfer), or null. */
     fun signal(item: I): String?
+
+    /** A label the user set for the item's whole group (settled, but after rules and signals), or null. */
+    fun groupDefault(item: I): String? = null
 
     /** One line describing the item to the model: no account numbers. */
     fun describe(item: I): String
@@ -77,9 +81,11 @@ class LearningEngine(
             val key = domain.matchKey(item)
             val rule = domain.scopeKeys(item).firstNotNullOfOrNull { scope -> rules[scope to key] }
             val signal = domain.signal(item)?.takeIf { it in valid }
+            val default = domain.groupDefault(item)?.takeIf { it in valid }
             when {
                 rule != null -> out[domain.id(item)] = Verdict(rule.label, ClassificationSource.RULE, confirmed = true, ruleId = rule.rule_id)
                 signal != null -> out[domain.id(item)] = Verdict(signal, ClassificationSource.SIGNAL, confirmed = true)
+                default != null -> out[domain.id(item)] = Verdict(default, ClassificationSource.RULE, confirmed = true)
                 askModel(item) -> forModel += item
             }
         }
