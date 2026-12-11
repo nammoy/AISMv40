@@ -51,8 +51,13 @@ Existing data maps on migration: purpose BUSINESS → Business Expense; `counts_
 3. **Domain signals** (source SIGNAL, confirmed): card payment wording or a paired card payment,
    transfer wording or a paired own-account transfer → Transfer; interest/dividend → Income; the
    balance-before-import row → Other.
-4. **Gemini Nano** (source MODEL, *not* confirmed): one label from the user's category list.
-5. Otherwise **Unclassified** (no category).
+4. **Business account** (source RULE, confirmed): money spent from an account or card the user
+   switched to *Business account* is a Business Expense. Payee-wide rules ("any account") don't apply
+   on a business account, and *this payee* chosen there becomes a rule for that account only.
+   Switching it on lifts earlier personal/business choices on that account; switching it off leaves
+   its purchases open for Nano and review again (2026-12-11).
+5. **Gemini Nano** (source MODEL, *not* confirmed): one label from the user's category list.
+6. Otherwise **Unclassified** (no category).
 
 A rule never overrides a choice the user made on a single transaction; a new rule re-classifies
 earlier transactions it covers unless they carry a USER choice.
