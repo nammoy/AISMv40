@@ -19,7 +19,10 @@ import com.app.aisheildme.namtran.tier3_negotiator.learning.LabelSuggester
 import com.app.aisheildme.namtran.tier3_negotiator.learning.LearningDomain
 import com.app.aisheildme.namtran.tier3_negotiator.learning.LearningEngine
 import com.app.aisheildme.namtran.tier3_negotiator.learning.NanoLabelSuggester
+import com.app.aisheildme.namtran.tier3_negotiator.learning.RecurringDetector
+import com.app.aisheildme.namtran.tier2_vault.data.local.db.vault.RecurringPatternEntity
 import java.time.LocalDate
+import kotlin.math.abs
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -130,6 +133,7 @@ class FinancialClassificationAgent(
             }
             hits.forEach { (ruleId, n) -> dao.addHits(ruleId, n) }
             refreshMerchants(userId, rows)
+            refreshRecurring(userId, rows)
         }
         val after = dao.classifiable(userId)
         return Summary(
@@ -208,6 +212,35 @@ class FinancialClassificationAgent(
         }
         if (merchants.isNotEmpty()) dao.insertMerchants(merchants)
     }
+
+    /**
+     * Finds the payments that come back monthly, quarterly or yearly: one series per account, payee
+     * and direction (a refund from a payee doesn't break its bill). Rebuilt from the transactions each
+     * time, so an undone import or a deleted account leaves nothing stale.
+     */
+    private suspend fun refreshRecurring(userId: Long, rows: List<ClassifiableTransaction>) {
+        val today = today()
+        val patterns = rows.filter { it.description != BankFileImporter.ADJUSTMENT_DESCRIPTION && it.amount != 0.0 }
+            .groupBy { Triple(it.bank_account_id, it.payee, it.amount > 0) }
+            .mapNotNull { (key, list) ->
+                val points = list.map { RecurringDetector.Point(LocalDate.parse(it.transaction_date.take(10)), it.amount) }
+                RecurringDetector.detect(points, today)?.let { p ->
+                    RecurringPatternEntity(
+                        user_id = userId, bank_account_id = key.first, payee_key = key.second, cadence = p.cadence,
+                        amount_kind = p.amountKind, typical_amount = p.typical, min_amount = p.min, max_amount = p.max,
+                        occurrences = p.occurrences, first_date = p.first.toString(), last_date = p.last.toString(),
+                        next_expected = p.nextExpected.toString(), active = p.active,
+                    )
+                }
+            }
+            // The table keeps one per account, payee and cadence: a payee both paying and refunding monthly keeps the bigger.
+            .groupBy { Triple(it.bank_account_id, it.payee_key, it.cadence) }.map { (_, same) -> same.maxBy { abs(it.typical_amount) } }
+        dao.clearRecurring(userId)
+        if (patterns.isNotEmpty()) dao.insertRecurring(patterns)
+    }
+
+    /** The user's recurring payments, still-coming ones first. */
+    suspend fun recurring(userId: Long): List<RecurringPatternEntity> = dao.recurring(userId)
 
     companion object {
         private const val CHUNK = 500

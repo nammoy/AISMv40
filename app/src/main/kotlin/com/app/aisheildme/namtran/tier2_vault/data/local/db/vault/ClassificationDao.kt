@@ -121,6 +121,18 @@ interface ClassificationDao {
 
     @Query("SELECT * FROM merchant WHERE user_id = :userId ORDER BY transaction_count DESC, payee_key")
     suspend fun merchants(userId: Long): List<MerchantEntity>
+
+    // ---- Recurring payments ----
+
+    @Query("DELETE FROM recurring_pattern WHERE user_id = :userId")
+    suspend fun clearRecurring(userId: Long)
+
+    @Insert
+    suspend fun insertRecurring(patterns: List<RecurringPatternEntity>)
+
+    /** Still-coming ones first, then by next date. */
+    @Query("SELECT * FROM recurring_pattern WHERE user_id = :userId ORDER BY active DESC, next_expected, payee_key")
+    suspend fun recurring(userId: Long): List<RecurringPatternEntity>
 }
 
 data class FeedbackStat(val source: ClassificationSource, val total: Int, val agreed: Int)

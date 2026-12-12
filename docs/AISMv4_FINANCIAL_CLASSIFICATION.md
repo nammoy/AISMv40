@@ -73,7 +73,13 @@ re-applies the rule. Rule hit counts and the feedback log let Review show how of
 
 - **C.1** Vault v13 tables and migration of existing choices; categories seeded.
 - **C.2** Tier 3 learning engine + Banking domain (rules, signals, Nano), runs after import; feedback learner.
-- **C.3** Recurring detection.
+- **C.3** Recurring detection. *Built 2026-12-11.* `RecurringDetector` (Tier 3 learning) looks at each
+  payee's dated amounts per account, money in and money out kept apart. Every gap must fit one
+  cadence: monthly 26–35 days, quarterly 84–98, annual 350–380. Two payments must agree within 10%;
+  with three or more, the largest may be up to twice the smallest. Fixed when every amount is within
+  $1 or 1% of the median, otherwise variable with its min/max. The next expected date is the last date
+  plus one cadence; a pattern stays active until that date plus 10/20/30 days of grace. The
+  classification agent rebuilds `recurring_pattern` after each import, classify run, and undo of an import.
 - **C.4** Transfer pairing across own accounts (checking ↔ card, checking ↔ savings).
 - **C.5** Screens: Review & correct (with scope), Categories (subcategories).
 - **C.6** Screens: Recurring, Monthly report (personal/business expense, income, transfers, unconfirmed).

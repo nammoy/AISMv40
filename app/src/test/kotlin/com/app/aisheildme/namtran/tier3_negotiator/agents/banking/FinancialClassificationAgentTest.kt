@@ -231,6 +231,25 @@ class FinancialClassificationAgentTest {
         assertFalse(BankTransactionRules.isSpending(db.commerceDao().bankTransactions(userId, "2026-11-25", "2026-11-26").single { it.amount < 0 }))
     }
 
+    @Test fun classifying_also_finds_recurring_payments_per_account_and_payee() = runTest {
+        listOf("2026-09-12", "2026-10-12", "2026-11-12").forEach { txn(card, it, -15.99, "STREAMFLIX 8800123456") }
+        listOf("2026-09-28", "2026-10-29", "2026-11-28").forEach { txn(checking, it, -15.99, "STREAMFLIX 8800123456") }
+        agent(null).classify(userId)
+
+        val found = db.classificationDao().recurring(userId)
+        assertEquals("One per account; the reference number doesn't split the payee", listOf(card, checking).sorted(), found.map { it.bank_account_id }.sorted())
+        val onCard = found.single { it.bank_account_id == card }
+        assertEquals("STREAMFLIX", onCard.payee_key)
+        assertEquals("2026-12-12", onCard.next_expected)
+        assertTrue(onCard.active)
+        assertTrue("Single purchases aren't recurring", found.none { it.payee_key.startsWith("GREEN BASKET") })
+
+        // Rebuilt each time: an import undone takes its pattern with it.
+        db.openHelper.writableDatabase.execSQL("DELETE FROM banking_transaction WHERE bank_account_id = $checking AND description LIKE 'STREAMFLIX%'")
+        agent(null).classify(userId)
+        assertEquals(listOf(card), db.classificationDao().recurring(userId).map { it.bank_account_id })
+    }
+
     @Test fun the_merchant_list_counts_each_payee() = runTest {
         agent(null).classify(userId)
         val m = db.classificationDao().merchants(userId).associateBy { it.payee_key }

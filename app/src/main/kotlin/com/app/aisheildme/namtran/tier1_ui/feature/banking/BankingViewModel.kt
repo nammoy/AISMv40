@@ -221,6 +221,7 @@ class BankAccountViewModel @Inject constructor(
             _removal.value = try {
                 val userId = users.currentUserId() ?: throw BankFileException("Please sign in first.")
                 val done = importer.removeFileTransactions(userId, route.accountId, confirm.ids)
+                runCatching { classifier.classify(userId, useModel = false) } // recurring payments and merchants without those rows
                 reload()
                 FileRemoval.Message(
                     "Removed",
