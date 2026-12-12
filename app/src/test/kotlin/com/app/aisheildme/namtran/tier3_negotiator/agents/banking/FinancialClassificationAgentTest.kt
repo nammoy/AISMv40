@@ -212,6 +212,25 @@ class FinancialClassificationAgentTest {
         assertFalse("Someone else's account is refused", agent().setAccountUse(userId + 99, card, BankAccountUse.BUSINESS, null))
     }
 
+    @Test fun a_loan_payment_from_a_business_account_is_a_transfer_but_loan_interest_is_an_expense() = runTest {
+        val bank = db.coreDao().organizationId("Demo Bank", OrganizationType.BANK)
+        val loan = db.commerceDao().insertBankAccount(BankAccountEntity(user_id = userId, organization_id = bank, account_type = BankAccountType.LOAN, masked_account_number = "****3333"))
+        // Saved as a plain debit (imported before the wording was known): the description still decides.
+        txn(checking, "2026-11-25", -412.50, "AUTO LOAN PMT 0099", BankTransactionType.DEBIT)
+        txn(checking, "2026-11-26", -300.00, "DEMO MORTGAGE PAYMENT", BankTransactionRules.type("LOAN_PMT", "DEMO MORTGAGE", -300.00))
+        txn(loan, "2026-11-25", 412.50, "PAYMENT RECEIVED")
+        txn(loan, "2026-11-30", -38.20, "INTEREST CHARGE", BankTransactionType.DEBIT)
+        agent(null).setAccountUse(userId, checking, BankAccountUse.BUSINESS, null)
+        agent(null).setAccountUse(userId, loan, BankAccountUse.BUSINESS, null)
+
+        val r = db.classificationDao().classifiable(userId).associateBy { it.description }
+        assertEquals(TxnCategories.TRANSFER, r.getValue("AUTO LOAN PMT 0099").category_id)
+        assertEquals(TxnCategories.TRANSFER, r.getValue("DEMO MORTGAGE PAYMENT").category_id)
+        assertEquals(TxnCategories.TRANSFER, r.getValue("PAYMENT RECEIVED").category_id)
+        assertEquals("The loan's interest is the business's cost", TxnCategories.BUSINESS_EXPENSE, r.getValue("INTEREST CHARGE").category_id)
+        assertFalse(BankTransactionRules.isSpending(db.commerceDao().bankTransactions(userId, "2026-11-25", "2026-11-26").single { it.amount < 0 }))
+    }
+
     @Test fun the_merchant_list_counts_each_payee() = runTest {
         agent(null).classify(userId)
         val m = db.classificationDao().merchants(userId).associateBy { it.payee_key }

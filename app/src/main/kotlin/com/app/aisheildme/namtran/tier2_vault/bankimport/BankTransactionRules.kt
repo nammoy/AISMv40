@@ -16,11 +16,12 @@ object BankTransactionRules {
     fun type(bankType: String?, description: String, amount: Double): BankTransactionType {
         val d = description.lowercase()
         if (TRANSFER_WORDS.any { it in d }) return BankTransactionType.TRANSFER
-        if (isCardPayment(description)) return BankTransactionType.PAYMENT
+        if (isCardPayment(description) || isLoanPayment(description)) return BankTransactionType.PAYMENT
         return when (bankType?.trim()?.uppercase()?.replace(' ', '_')) {
             "INT", "DIV", "INTEREST", "DIVIDEND" -> BankTransactionType.INTEREST
             "FEE", "SRVCHG", "FEE_TRANSACTION" -> BankTransactionType.FEE
             "XFER", "TRANSFER", "ACCT_XFER" -> BankTransactionType.TRANSFER
+            "LOAN_PMT", "LOAN_PAYMENT" -> BankTransactionType.PAYMENT
             "PAYMENT" -> if (amount > 0) BankTransactionType.PAYMENT else BankTransactionType.DEBIT
             "CREDIT", "DEP", "DEPOSIT", "DIRECTDEP", "ACH_CREDIT" -> BankTransactionType.CREDIT
             "DEBIT", "POS", "ATM", "CHECK", "CASH", "DIRECTDEBIT", "REPEATPMT", "SALE", "DEBIT_CARD", "ACH_DEBIT" ->
@@ -79,6 +80,15 @@ object BankTransactionRules {
      * a wording was known, so they need no re-import.
      */
     fun isCardPayment(description: String): Boolean = description.lowercase().let { d -> CARD_PAYMENT_WORDS.any { it in d } }
+
+    private val LOAN_PAYMENT_WORDS = listOf("loan pmt", "loan pymt", "loan payment", "loan_pmt", "mortgage pmt", "mortgage payment", "mtg pmt")
+
+    /**
+     * Paying a loan (auto loan, mortgage) from the user's own account: money moved to the loan, not
+     * spending (its interest is counted on the loan account, when that is imported). Payment wording
+     * only, so a loan's own "interest" or "late fee" rows still count.
+     */
+    fun isLoanPayment(description: String): Boolean = description.lowercase().let { d -> LOAN_PAYMENT_WORDS.any { it in d } }
     /**
      * Money out that counts as spending. The user's own say comes first (a transaction or payee they
      * marked); otherwise transfers, card payments and the balance-before-import row are left out.
@@ -86,5 +96,5 @@ object BankTransactionRules {
     fun isSpending(t: BankTransactionRow): Boolean =
         t.amount < 0 && t.description != BankFileImporter.ADJUSTMENT_DESCRIPTION &&
             (t.counts_as_spending ?: (t.transaction_type != BankTransactionType.TRANSFER &&
-                t.transaction_type != BankTransactionType.PAYMENT && !isCardPayment(t.description)))
+                t.transaction_type != BankTransactionType.PAYMENT && !isCardPayment(t.description) && !isLoanPayment(t.description)))
 }

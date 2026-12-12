@@ -50,7 +50,7 @@ object BankingClassificationDomain : LearningDomain<ClassifiableTransaction> {
         return when {
             item.description == BankFileImporter.ADJUSTMENT_DESCRIPTION -> TxnCategories.OTHER
             item.transaction_type == BankTransactionType.TRANSFER || item.transaction_type == BankTransactionType.PAYMENT ||
-                BankTransactionRules.isCardPayment(item.description) -> TxnCategories.TRANSFER
+                BankTransactionRules.isCardPayment(item.description) || BankTransactionRules.isLoanPayment(item.description) -> TxnCategories.TRANSFER
             item.transaction_type == BankTransactionType.INTEREST && item.amount > 0 -> TxnCategories.INCOME
             item.amount > 0 && PAY_WORDS.any { it in d } -> TxnCategories.INCOME
             else -> null
