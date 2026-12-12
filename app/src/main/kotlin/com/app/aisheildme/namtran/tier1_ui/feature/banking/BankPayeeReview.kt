@@ -250,7 +250,10 @@ fun ClassifyDialog(
         title = { Text(payee, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("$detail\nNow: ${current.text}", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    if (current == SpendingLabel.MIXED) "$detail\nNow: mixed (some of each)" else detail,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
                 if (appliesToAll) {
                     Text("Applies to all from this payee, now and in future imports.", style = MaterialTheme.typography.bodySmall, color = AppColors.TextHint)
                 }
@@ -260,9 +263,16 @@ fun ClassifyDialog(
                         Text("Also the ${if (others == 1) "other transaction" else "$others other transactions"} from this payee, and future imports")
                     }
                 }
-                ChoiceButton("Personal spending", "Counted in your spending") { onChoose(SpendingChoice.PERSONAL, samePayee) }
-                ChoiceButton("Business spending", "Counted only when you ask about business spending") { onChoose(SpendingChoice.BUSINESS, samePayee) }
-                ChoiceButton("Not spending", "A transfer, loan or card payment: never counted") { onChoose(SpendingChoice.NOT_SPENDING, samePayee) }
+                androidx.compose.foundation.layout.Spacer(Modifier.padding(top = 2.dp))
+                ChoiceButton("Personal expense", "Your own spending: food, home, car, shopping", current == SpendingLabel.PERSONAL) {
+                    onChoose(SpendingChoice.PERSONAL, samePayee)
+                }
+                ChoiceButton("Business expense", "Spent for your business. Kept apart from your personal spending", current == SpendingLabel.BUSINESS) {
+                    onChoose(SpendingChoice.BUSINESS, samePayee)
+                }
+                ChoiceButton("Not spending", "Money moved between your own accounts: a transfer, or a card or loan payment", current == SpendingLabel.NOT_SPENDING) {
+                    onChoose(SpendingChoice.NOT_SPENDING, samePayee)
+                }
             }
         },
         confirmButton = {},
@@ -272,9 +282,21 @@ fun ClassifyDialog(
 }
 
 @Composable
-private fun ChoiceButton(title: String, subtitle: String, onClick: () -> Unit) {
-    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 8.dp)) {
-        Text(title, style = MaterialTheme.typography.bodyLarge, color = AppColors.BrandBlue, fontWeight = FontWeight.SemiBold)
-        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = AppColors.TextHint)
+private fun ChoiceButton(title: String, subtitle: String, isCurrent: Boolean, onClick: () -> Unit) {
+    // Each choice in its own box, so its explanation can't be read as the next one's.
+    androidx.compose.material3.Surface(
+        onClick = onClick,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
+        border = androidx.compose.foundation.BorderStroke(if (isCurrent) 2.dp else 1.dp, if (isCurrent) AppColors.BrandBlue else AppColors.TextHint.copy(alpha = 0.4f)),
+        color = AppColors.LightSurface,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+    ) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Text(
+                if (isCurrent) "✓ $title (now)" else title,
+                style = MaterialTheme.typography.bodyLarge, color = AppColors.BrandBlue, fontWeight = FontWeight.SemiBold,
+            )
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = AppColors.TextHint)
+        }
     }
 }
